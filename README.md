@@ -18,9 +18,10 @@ documentation.</b></sup>
 [5]: https://sonarcloud.io/summary/new_code?id=terraform-module-releaser
 
 This action versions and releases Terraform modules that share one repository. On each pull request it determines which
-modules changed and what release level their commits call for. When the pull request merges, it creates a Git tag and
-GitHub release per module, comments on the pull request, and generates a wiki page per module with a usage example,
-terraform-docs output, and a changelog. Works on GitHub.com and GitHub Enterprise Server (GHES).
+modules changed and what release level their commits call for, and posts that plan as a comment. When the pull request
+merges, it creates a Git tag and GitHub release for each changed module, comments with the result, and generates a wiki
+page per module with a usage example, terraform-docs output, and a changelog. Works on GitHub.com and GitHub Enterprise
+Server (GHES).
 
 <p align="center">
   <a href="https://github.com/sponsors/TechPivot">
@@ -32,8 +33,8 @@ terraform-docs output, and a changelog. Works on GitHub.com and GitHub Enterpris
 
 - **Per-module tags** – Each tag contains only that module's directory, so Terraform fetches the module rather than the
   whole repository.
-- **Commit-driven versioning** – The release level (major, minor, patch) comes from commit messages, using
-  [Conventional Commits](https://www.conventionalcommits.org/) or configurable keywords.
+- **Commit-driven versioning** – The release level (major, minor, patch) comes from commit messages, and optionally the
+  pull request title, using [Conventional Commits](https://www.conventionalcommits.org/) or configurable keywords.
 - **Wiki generation** – One wiki page per module with a usage example, terraform-docs output, and a changelog.
 - **Release automation** – Creates tags, GitHub releases, and pull request comments.
 - **Orphan cleanup** – Removes tags and releases of modules that have been deleted.
@@ -103,7 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Terraform Module Releaser
         uses: techpivot/terraform-module-releaser@v2
@@ -133,8 +134,8 @@ by default (see the `github_token` input). The workflow needs two permissions:
 - `pull-requests: write` to comment on pull requests
 
 Missing permissions surface as 403 errors. For public repositories, enable **Restrict editing to users in teams with
-push access only** in the wiki settings; the action still writes through the workflow token. See
-[SECURITY.md](./SECURITY.md) for guidance on token handling.
+push access only** in the wiki settings so that only people with push access can edit the generated pages; the action
+still writes through the workflow token. See [SECURITY.md](./SECURITY.md) for guidance on token handling.
 
 ## Directory Structure Best Practices
 
@@ -161,11 +162,12 @@ Every input has a default, so none are required.
 | Input                            | Description                                                                                                                                                                                                                                                                                                                                                                                                 | Default                                           |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | `semver-mode`                    | How version bumps are determined from commit messages. `conventional-commits` parses messages per the [Conventional Commits](https://www.conventionalcommits.org/) spec using [`conventional-commits-parser`](https://www.npmjs.com/package/conventional-commits-parser). `keywords` matches substrings from the `*-keywords` inputs (legacy behavior).<br><sub>[Details](#conventional-commits-mode)</sub> | `conventional-commits`                            |
-| `major-keywords`                 | Commit message keywords that indicate a major release. `keywords` mode only.                                                                                                                                                                                                                                                                                                                                | `major change,breaking change`                    |
-| `minor-keywords`                 | Commit message keywords that indicate a minor release. `keywords` mode only.                                                                                                                                                                                                                                                                                                                                | `feat,feature`                                    |
-| `patch-keywords`                 | Commit message keywords that indicate a patch release. `keywords` mode only.                                                                                                                                                                                                                                                                                                                                | `fix,chore,docs`                                  |
-| `default-semver-level`           | Release level (`patch`, `minor`, or `major`) used when no commit matches a rule of the active mode. Any commit that does match takes precedence.                                                                                                                                                                                                                                                            | `patch`                                           |
-| `default-first-tag`              | Version for a module's first release, in `v#.#.#` format.                                                                                                                                                                                                                                                                                                                                                   | `v1.0.0`                                          |
+| `major-keywords`                 | Keywords that indicate a major release. `keywords` mode only.                                                                                                                                                                                                                                                                                                                                               | `major change,breaking change`                    |
+| `minor-keywords`                 | Keywords that indicate a minor release. `keywords` mode only.                                                                                                                                                                                                                                                                                                                                               | `feat,feature`                                    |
+| `patch-keywords`                 | Keywords that indicate a patch release. `keywords` mode only.                                                                                                                                                                                                                                                                                                                                               | `fix,chore,docs`                                  |
+| `default-semver-level`           | Release level (`patch`, `minor`, or `major`) used when nothing matches a rule of the active mode: none of a module's commits and, with `analyze-pr-title`, not the pull request title either. Any match takes precedence, even a lower one.                                                                                                                                                                 | `patch`                                           |
+| `analyze-pr-title`               | Also analyze the pull request title, as one more commit message for every module the pull request changes. Suits squash-merge workflows where the title is the source of truth.<br><sub>[Details](#using-the-pull-request-title)</sub>                                                                                                                                                                      | `false`                                           |
+| `default-first-tag`              | Version for a module's first release, as `v#.#.#` or `#.#.#`.                                                                                                                                                                                                                                                                                                                                               | `v1.0.0`                                          |
 | `terraform-docs-version`         | [terraform-docs](https://github.com/terraform-docs/terraform-docs/releases) version used to generate wiki documentation.                                                                                                                                                                                                                                                                                    | `v0.21.0`                                         |
 | `delete-legacy-tags`             | Remove tags and releases of modules that no longer exist.                                                                                                                                                                                                                                                                                                                                                   | `true`                                            |
 | `disable-wiki`                   | Skip wiki generation.                                                                                                                                                                                                                                                                                                                                                                                       | `false`                                           |
@@ -188,15 +190,17 @@ Every input has a default, so none are required.
 With the default `semver-mode: conventional-commits`, each commit message is parsed as
 `<type>[(scope)][!]: <description>`:
 
-| Commit                                                                           | Release Type           | Example                                         |
-| -------------------------------------------------------------------------------- | ---------------------- | ----------------------------------------------- |
-| `!` after the type or scope, or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer | **MAJOR**              | `feat(api)!: drop old endpoints`                |
-| `feat` type                                                                      | **MINOR**              | `feat: add new endpoint`                        |
-| `fix` type, or any other valid type (`chore`, `docs`, `refactor`, …)             | **PATCH**              | `fix(auth): token expiry`, `chore: update deps` |
-| No recognized `type:` prefix                                                     | `default-semver-level` | `updated the thing`                             |
+| Commit                                                                           | Release Level | Example                                         |
+| -------------------------------------------------------------------------------- | ------------- | ----------------------------------------------- |
+| `!` after the type or scope, or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer | **MAJOR**     | `feat(api)!: drop old endpoints`                |
+| `feat` type                                                                      | **MINOR**     | `feat: add new endpoint`                        |
+| `fix` type, or any other type (`chore`, `docs`, `refactor`, …)                   | **PATCH**     | `fix(auth): token expiry`, `chore: update deps` |
+| No `type:` prefix                                                                | No match      | `updated the thing`                             |
 
 - Breaking-change markers are detected on any commit type.
-- Across all commits in a pull request, the highest level wins (MAJOR > MINOR > PATCH).
+- Across a module's commits, the highest matched level wins (MAJOR > MINOR > PATCH).
+- Commits with no match are ignored. `default-semver-level` applies only when none of a module's commits match: with
+  `default-semver-level: minor`, a pull request whose only matching commit is `fix: typo` still releases a patch.
 - Every pull request with module changes produces at least a PATCH release. Unlike some standalone tools, no commit type
   results in "no release".
 - `major-keywords`, `minor-keywords`, and `patch-keywords` have no effect in this mode.
@@ -222,7 +226,32 @@ To use legacy keyword matching:
     patch-keywords: fix,chore,docs
 ```
 
-### Understanding the filtering options
+### Using the Pull Request Title
+
+With `analyze-pr-title: true`, the pull request title is analyzed as one more commit message for every module the pull
+request changes, using the rules of the active `semver-mode`. This suits squash-merge workflows, where the title is what
+lands on the default branch: a title of `feat!: drop provider v3` releases a major version of every changed module
+without rewording a single commit.
+
+```yml
+- name: Terraform Module Releaser
+  uses: techpivot/terraform-module-releaser@v2
+  with:
+    analyze-pr-title: true
+```
+
+- The highest level across the title and a module's commits wins, so the title can raise a level but never lower one.
+- `default-semver-level` applies only when neither the title nor any commit matches.
+- The title never causes a release by itself. Modules the pull request did not change are not released.
+- In `keywords` mode, a keyword matches anywhere in the title, ignoring case, so a plain-English title can match by
+  accident. With the default keywords, "Defeat flaky plan output" is a minor release because it contains `feat`, and
+  "Document non-breaking change to tags" is a major release because it contains `breaking change`. A `feat!:` title is
+  only a minor release in this mode, because `!` has no meaning to keyword matching.
+- The release always uses the title at merge time. The Release Plan comment shows the title as of the last workflow run,
+  so it can lag behind an edited title until the next push. If that matters to you, adding `edited` to the workflow's
+  `pull_request` types refreshes the plan on title edits; the workflow then also runs on description edits.
+
+### Understanding the Filtering Options
 
 All three inputs take comma-separated [minimatch](https://github.com/isaacs/minimatch) glob patterns. The implementation
 is in [`src/utils/file.ts`](https://github.com/techpivot/terraform-module-releaser/blob/main/src/utils/file.ts).
@@ -323,13 +352,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Terraform Module Releaser
         uses: techpivot/terraform-module-releaser@v2
         with:
           semver-mode: conventional-commits
           default-semver-level: patch
+          analyze-pr-title: false
           default-first-tag: v1.0.0
           terraform-docs-version: v0.21.0
           delete-legacy-tags: true
@@ -381,10 +411,10 @@ jobs:
 ```json
 {
   "changed-module-names": ["aws/vpc"],
-  "changed-module-paths": ["/home/runner/work/terraform-module-releaser/terraform-module-releaser/aws/vpc"],
+  "changed-module-paths": ["/home/runner/work/my-repo/my-repo/aws/vpc"],
   "changed-modules-map": {
     "aws/vpc": {
-      "path": "/home/runner/work/terraform-module-releaser/terraform-module-releaser/aws/vpc",
+      "path": "/home/runner/work/my-repo/my-repo/aws/vpc",
       "latestTag": "aws/vpc/v1.0.0",
       "releaseTag": "aws/vpc/v1.1.0",
       "releaseType": "minor",
@@ -392,18 +422,15 @@ jobs:
     }
   },
   "all-module-names": ["aws/s3", "aws/vpc"],
-  "all-module-paths": [
-    "/home/runner/work/terraform-module-releaser/terraform-module-releaser/aws/s3",
-    "/home/runner/work/terraform-module-releaser/terraform-module-releaser/aws/vpc"
-  ],
+  "all-module-paths": ["/home/runner/work/my-repo/my-repo/aws/s3", "/home/runner/work/my-repo/my-repo/aws/vpc"],
   "all-modules-map": {
     "aws/s3": {
-      "path": "/home/runner/work/terraform-module-releaser/terraform-module-releaser/aws/s3",
+      "path": "/home/runner/work/my-repo/my-repo/aws/s3",
       "latestTag": "aws/s3/v2.1.0",
       "latestTagVersion": "v2.1.0"
     },
     "aws/vpc": {
-      "path": "/home/runner/work/terraform-module-releaser/terraform-module-releaser/aws/vpc",
+      "path": "/home/runner/work/my-repo/my-repo/aws/vpc",
       "latestTag": "aws/vpc/v1.0.0",
       "latestTagVersion": "v1.0.0"
     }
@@ -452,12 +479,26 @@ Your settings (`content`, `sections`, `settings`, …) are kept, with three exce
 `markdown table`, and `output.file` and `output.mode` are overridden so the output routes into the wiki. Other `output`
 keys, such as `template`, are preserved. Without a config file, terraform-docs defaults apply.
 
+### Terraform Docs Installation
+
+Unless `disable-wiki` is `true`, the action downloads the terraform-docs release named by `terraform-docs-version` from
+`terraform-docs.io` and installs it on the runner. If a pull request comment reports that the installation failed, check
+that:
+
+- `terraform-docs-version` is a full release tag such as `v0.21.0`.
+- The runner can reach `https://terraform-docs.io`. Self-hosted and GHES runners often sit behind a proxy or firewall.
+- On Linux, macOS, and FreeBSD, `curl`, `tar`, and `sudo` are available. The binary is moved to `/usr/local/bin`, which
+  is why `sudo` is needed; job containers frequently ship without it.
+- On Windows, PowerShell is available and the job can write to the Windows system directory.
+- The runner's architecture is supported: `amd64` or `arm64` on any of these systems, or `arm` on Linux and FreeBSD.
+
 ## Parsing Behavior
 
 - Release levels follow [Semantic Versioning](https://semver.org/) and are derived from commit messages, using
   [Conventional Commits](https://www.conventionalcommits.org/) by default or keywords with `semver-mode: keywords`.
 - Each module is versioned from only the commits that touched its directory, so one pull request can release several
-  modules at different levels.
+  modules at different levels. The pull request title, when `analyze-pr-title` is enabled, is the one exception: it
+  applies to every module the pull request changes.
 
 ## Notes
 
