@@ -435,7 +435,7 @@ module-asset-exclude-patterns: ".gitignore,*.md,examples/**,tests/**,*.tftest.hc
 > **Important**: Unlike `module-change-exclude-patterns`, these patterns only affect what goes into the release, not
 > whether a release happens. `*.tf` is rejected in this list as well.
 
-#### Example: Modules with Examples and Tests
+### Filtering Example: Modules with Examples and Tests
 
 A common layout keeps runnable examples and tests inside each module:
 
