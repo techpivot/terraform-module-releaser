@@ -203,6 +203,9 @@ With the default `semver-mode: conventional-commits`, each commit message is par
   `default-semver-level: minor`, a pull request whose only matching commit is `fix: typo` still releases a patch.
 - Every pull request with module changes produces at least a PATCH release. Unlike some standalone tools, no commit type
   results in "no release".
+- The Release Plan comment footnotes a version whose level did not come from the module's own commits: one that fell
+  back to `default-semver-level`, or one set by the pull request title (see
+  [Using the Pull Request Title](#using-the-pull-request-title)). The same notes appear in `keywords` mode.
 - `major-keywords`, `minor-keywords`, and `patch-keywords` have no effect in this mode.
 
 To change the fallback level:
@@ -240,7 +243,8 @@ without rewording a single commit.
     analyze-pr-title: true
 ```
 
-- The highest level across the title and a module's commits wins, so the title can raise a level but never lower one.
+- The highest level across the title and a module's commits wins, so the title never lowers a level that a commit
+  matched. In the Release Plan comment, a footnote marks each version whose level the title set.
 - `default-semver-level` applies only when neither the title nor any commit matches.
 - The title never causes a release by itself. Modules the pull request did not change are not released.
 - In `keywords` mode, a keyword matches anywhere in the title, ignoring case, so a plain-English title can match by
