@@ -234,7 +234,7 @@ Every input has a default, so none are required.
 | `disable-branding`               | Omit the link to this action's repository at the bottom of pull request comments. Leaving it enabled supports the project.                                                                                                                                                                                                                                                                                  | `false`                                           |
 | `module-path-ignore`             | Comma-separated glob patterns, relative to the repository root, of module paths to ignore entirely. Matching modules are never versioned, released, or documented.<br><sub>[Details](#understanding-the-filtering-options)</sub>                                                                                                                                                                            | `` (empty string)                                 |
 | `module-change-exclude-patterns` | Comma-separated glob patterns, relative to each module directory, of files whose changes do not trigger a release.<br><sub>[Details](#understanding-the-filtering-options)</sub>                                                                                                                                                                                                                            | `.gitignore,*.md,*.tftest.hcl,tests/**`           |
-| `module-asset-exclude-patterns`  | Comma-separated glob patterns, relative to each module directory, of files left out of the release asset. Does not affect versioning.<br><sub>[Details](#understanding-the-filtering-options)</sub>                                                                                                                                                                                                         | `.gitignore,*.md,*.tftest.hcl,tests/**`           |
+| `module-asset-exclude-patterns`  | Comma-separated glob patterns, relative to each module directory, of files left out of the module's release (the contents of its tag). Does not affect versioning.<br><sub>[Details](#understanding-the-filtering-options)</sub>                                                                                                                                                                            | `.gitignore,*.md,*.tftest.hcl,tests/**`           |
 | `use-ssh-source-format`          | Use SSH source URLs in generated wiki documentation (`git::ssh://git@github.com/owner/repo.git`) instead of HTTPS (`git::https://github.com/owner/repo.git`).                                                                                                                                                                                                                                               | `false`                                           |
 | `tag-directory-separator`        | Character that joins directory path components in tag names: `/`, `-`, `_`, or `.` (for example `aws-s3-bucket-v1.0.0` with `-`).                                                                                                                                                                                                                                                                           | `/`                                               |
 | `use-version-prefix`             | Include the `v` prefix on version tags (`v1.2.3` vs `1.2.3`). When `false`, a `v` in `default-first-tag` is stripped.                                                                                                                                                                                                                                                                                       | `true`                                            |
@@ -258,8 +258,8 @@ With the default `semver-mode: conventional-commits`, each commit message is par
 - Across a module's commits, the highest matched level wins (MAJOR > MINOR > PATCH).
 - Commits with no match are ignored. `default-semver-level` applies only when none of a module's commits match: with
   `default-semver-level: minor`, a pull request whose only matching commit is `fix: typo` still releases a patch.
-- Every pull request with module changes produces at least a PATCH release. Unlike some standalone tools, no commit type
-  results in "no release".
+- Every pull request that changes a module releases it at PATCH level or higher. Unlike some standalone tools, no commit
+  type results in "no release". Changes to files matched by `module-change-exclude-patterns` do not count.
 - The Release Plan comment footnotes a version whose level did not come from the module's own commits: one that fell
   back to `default-semver-level`, or one set by the pull request title (see
   [Using the Pull Request Title](#using-the-pull-request-title)). The same notes appear in `keywords` mode.
@@ -488,8 +488,6 @@ wiki-usage-template: |
 
 Available variables:
 
-<!-- markdownlint-disable MD038 -->
-
 | Variable                        | Description                                                                               | Example                                                             |
 | ------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `{{module_name}}`               | Module name.                                                                              | `aws/s3-bucket`                                                     |
@@ -499,8 +497,6 @@ Available variables:
 | `{{ref_comment}}`               | Version comment in `sha` mode; empty in `tag` mode.                                       | ` # v1.2.3`                                                         |
 | `{{module_source}}`             | Git source URL with the `git::` prefix, in HTTPS or SSH form per `use-ssh-source-format`. | `git::ssh://git@github.com/techpivot/terraform-module-releaser.git` |
 | `{{module_name_terraform}}`     | Module name with non-alphanumeric characters replaced by underscores, lowercased.         | `aws_s3_bucket`                                                     |
-
-<!-- markdownlint-enable MD038 -->
 
 ### Hiding the No-Changes Release Plan Comment
 
@@ -628,7 +624,7 @@ When the pull request merges, `latestTag` in `changed-modules-map` is the module
 the version before this pull request, unless the run is a re-run. `releaseTag` is the tag the release actually resolved
 to; use it to reference the newly published version.
 
-#### The `action` field (`closed` event only)
+#### The `action` field (merged pull requests only)
 
 Releases are idempotent and self-healing, so a merge re-run does not always create a new version: it may find the module
 already released, or recover a missing release onto an existing tag. Each `changed-modules-map` entry therefore carries
