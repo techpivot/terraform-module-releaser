@@ -28,13 +28,13 @@ repo's branching model and mix unrelated module histories together.
 
 A release tag takes the form:
 
-```
+```text
 <module-path><separator><version-prefix><semver>
 ```
 
 Examples with default separator (`/`) and prefix (`v`):
 
-```
+```text
 aws/vpc/v1.0.0
 aws/s3-bucket/v2.3.1
 kms/v0.1.0
@@ -52,8 +52,8 @@ still correctly attributed to their module even if the action's separator settin
 
 The regular expression used is `MODULE_TAG_REGEX`:
 
-```
-/^(.+)([-_/.])(v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/
+```typescript
+export const MODULE_TAG_REGEX = /^(.+)([-_/.])(v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
 ```
 
 ## Release Creation Flow (`createTaggedReleases`)
@@ -86,7 +86,7 @@ idempotency/self-heal model. For each module released via Step 3, the action:
    `actions/checkout` action.
 6. **Runs a sequence of Git commands** in the temp dir:
 
-   ```
+   ```bash
    git config --local user.name  "GitHub Actions"
    git config --local user.email "<id>+github-actions[bot]@users.noreply.github.com"
    git add .
@@ -94,6 +94,7 @@ idempotency/self-heal model. For each module released via Step 3, the action:
    git tag <releaseTag>
    git push origin <releaseTag>
    ```
+
 7. **Reads the commit SHA** via `git rev-parse HEAD` immediately after the push (the GitHub API for `createRelease` does
    not return the underlying commit SHA).
 8. **Creates a GitHub Release** via `octokit.rest.repos.createRelease()` using the tag name and a fully rendered
@@ -181,7 +182,7 @@ commitSHA). Tags are not sorted at fetch time — sorting happens in `TerraformM
 
 The bot email is resolved at runtime to handle both GitHub.com and GitHub Enterprise Server:
 
-```
+```text
 <user_id>+github-actions[bot]@users.noreply.github.com
 ```
 
