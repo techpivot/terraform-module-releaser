@@ -130,7 +130,8 @@ Key behaviors:
 ### Context Singleton (`src/context.ts`)
 
 - Reads: `GITHUB_REPOSITORY`, `GITHUB_EVENT_NAME`, `GITHUB_EVENT_PATH`, `GITHUB_WORKSPACE`, `GITHUB_SERVER_URL`
-- Parses PR event payload from `GITHUB_EVENT_PATH` JSON file
+- Parses the PR event payload from the `GITHUB_EVENT_PATH` JSON file and validates every field it reads against the
+  local `PullRequestEventPayload` type (`src/types/github.types.ts`) before using it
 - Creates authenticated Octokit client with paginate + REST plugins
 - Exposes `getContext()` and `context` (Proxy)
 - `clearForTesting()` resets

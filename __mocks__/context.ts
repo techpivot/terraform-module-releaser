@@ -1,5 +1,5 @@
 import { createDefaultOctokitMock, createRealOctokit } from '@/tests/helpers/octokit';
-import type { Context, OctokitRestApi, Repo } from '@/types';
+import type { Context, OctokitRestApi, PullRequestEventPayload, Repo } from '@/types';
 import { merge } from 'ts-deepmerge';
 
 /**
@@ -147,7 +147,7 @@ const defaultPullRequestPayload = {
   repository: {
     full_name: 'techpivot/terraform-module-releaser',
   },
-};
+} satisfies PullRequestEventPayload;
 
 /**
  * Create a mock pull request factory function
