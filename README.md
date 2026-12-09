@@ -328,6 +328,19 @@ Each input takes a comma-separated list of [minimatch](https://github.com/isaacs
 input **replaces** its default list, so repeat any default patterns you still want. The matching code is in
 [`src/utils/file.ts`](https://github.com/techpivot/terraform-module-releaser/blob/main/src/utils/file.ts).
 
+#### Pattern Rules Worth Knowing
+
+- **Lists are split on commas.** Spaces around each pattern are trimmed. Brace patterns such as `*.{md,txt}` cannot be
+  used; write `*.md,*.txt`.
+- **Patterns are case-sensitive.** `*.md` does not match `README.MD`.
+- **Wildcards skip dotfiles.** `*.hcl` does not match `.terraform.lock.hcl`, and `tests/**` does not match
+  `tests/.gitkeep`. Name a dotfile explicitly, as the default `.gitignore` pattern does.
+- **A directory name alone does not match its contents.** In the two exclude lists, write `docs/**`, not `docs` or
+  `docs/`.
+- **There is no re-include.** Every pattern is tested on its own, and one match is enough. A leading `!` does not bring
+  a file back as it does in a `.gitignore` file; it inverts that one pattern, so `!*.tf` excludes every file that is not
+  a `.tf` file.
+
 #### `module-path-ignore`
 
 The action treats every directory that directly contains a `.tf` file as a module. `module-path-ignore` removes
@@ -421,19 +434,6 @@ module-asset-exclude-patterns: ".gitignore,*.md,examples/**,tests/**,*.tftest.hc
 
 > **Important**: Unlike `module-change-exclude-patterns`, these patterns only affect what goes into the release, not
 > whether a release happens. `*.tf` is rejected in this list as well.
-
-#### Pattern Rules Worth Knowing
-
-- **Lists are split on commas.** Spaces around each pattern are trimmed. Brace patterns such as `*.{md,txt}` cannot be
-  used; write `*.md,*.txt`.
-- **Patterns are case-sensitive.** `*.md` does not match `README.MD`.
-- **Wildcards skip dotfiles.** `*.hcl` does not match `.terraform.lock.hcl`, and `tests/**` does not match
-  `tests/.gitkeep`. Name a dotfile explicitly, as the default `.gitignore` pattern does.
-- **A directory name alone does not match its contents.** In the two exclude lists, write `docs/**`, not `docs` or
-  `docs/`.
-- **There is no re-include.** Every pattern is tested on its own, and one match is enough. A leading `!` does not bring
-  a file back as it does in a `.gitignore` file; it inverts that one pattern, so `!*.tf` excludes every file that is not
-  a `.tf` file.
 
 #### Example: Modules with Examples and Tests
 
