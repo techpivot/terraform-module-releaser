@@ -346,7 +346,7 @@ export async function addReleasePlanComment(
       issueNumber: issue_number,
     } = context;
 
-    const terraformModulesToRelese = TerraformModule.getModulesNeedingRelease(terraformModules);
+    const terraformModulesToRelease = TerraformModule.getModulesNeedingRelease(terraformModules);
 
     // Initialize the comment body as an array of strings with appropriate header based on wiki status
     const commentBody: string[] = [PR_SUMMARY_MARKER];
@@ -358,7 +358,7 @@ export async function addReleasePlanComment(
     }
 
     // Changed Modules
-    if (terraformModulesToRelese.length === 0) {
+    if (terraformModulesToRelease.length === 0) {
       commentBody.push('No terraform modules updated in this pull request.');
     } else {
       commentBody.push(
@@ -367,10 +367,10 @@ export async function addReleasePlanComment(
       );
       // Footnoted release type sources that occur in the rows below, in note order
       const notedSources = RELEASE_TYPE_NOTE_SOURCES.filter((source) =>
-        terraformModulesToRelese.some((module) => module.getReleaseTypeSource() === source),
+        terraformModulesToRelease.some((module) => module.getReleaseTypeSource() === source),
       );
 
-      for (const module of terraformModulesToRelese) {
+      for (const module of terraformModulesToRelease) {
         // Prevent module name from wrapping on hyphens in table cells (Doesn't work reliably)
         const name = `<nobr><code>${module.name}</code></nobr>`;
         const type = module.getReleaseType();
@@ -416,7 +416,7 @@ export async function addReleasePlanComment(
     }
 
     // Changelog
-    if (terraformModulesToRelese.length > 0) {
+    if (terraformModulesToRelease.length > 0) {
       commentBody.push('\n# 📝 Changelog\n', getPullRequestChangelog(terraformModules));
     }
 
@@ -531,7 +531,7 @@ export async function addReleasePlanComment(
     // when no modules need a release, no tag/release cleanup is pending, and the wiki check did not fail.
     const wikiCheckFailed = isWikiCheckFailure(wikiStatus.status);
     const hasPendingCleanup = config.deleteLegacyTags && (releasesToDelete.length > 0 || tagsToDelete.length > 0);
-    const nothingToReport = terraformModulesToRelese.length === 0 && !hasPendingCleanup && !wikiCheckFailed;
+    const nothingToReport = terraformModulesToRelease.length === 0 && !hasPendingCleanup && !wikiCheckFailed;
 
     if (config.hideNoChangesPrComment && nothingToReport) {
       const allComments = await listAllPullRequestComments();

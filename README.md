@@ -266,8 +266,10 @@ Both methods are always detected regardless of commit type.
   level matched by a commit. The `default-semver-level` fallback applies only when neither the title nor any commit
   matches, so a matching title takes precedence over it. The title never triggers a release for a module without
   changes. The release plan comment shows the title as of the last workflow run, so a title edited afterwards is not
-  reflected until the next run; the release itself always uses the title at merge time. In the release plan, a footnote
-  marks each version whose release type the title set.
+  reflected until the next run; the release itself always uses the title at merge time.
+- **Release plan footnotes**: The release plan comment footnotes a version whose release type did not come from the
+  module's own commits. There are two cases: the pull request title set it (`analyze-pr-title`), or nothing matched a
+  rule and `default-semver-level` was used. The same notes appear in `keywords` mode.
 - **Breaking changes**: Both `!` after type/scope (e.g., `feat!:`, `fix(scope)!:`) and `BREAKING CHANGE:` /
   `BREAKING-CHANGE:` footers in the commit body are detected.
 - **Keyword inputs ignored**: When `semver-mode` is `conventional-commits`, the `major-keywords`, `minor-keywords`, and
