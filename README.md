@@ -17,11 +17,27 @@ documentation.</b></sup>
 [4]: https://github.com/techpivot/terraform-module-releaser/actions/workflows/codeql.yml
 [5]: https://sonarcloud.io/summary/new_code?id=terraform-module-releaser
 
-This action versions and releases Terraform modules that share one repository. On each pull request it determines which
-modules changed and what release level their commits call for, and posts that plan as a comment. When the pull request
-merges, it creates a Git tag and GitHub release for each changed module, comments with the result, and generates a wiki
-page per module with a usage example, terraform-docs output, and a changelog. Works on GitHub.com and GitHub Enterprise
-Server (GHES).
+**[Getting Started](#getting-started)** · [Input Parameters](#input-parameters) ·
+[Conventional Commits](#conventional-commits-mode) · [Filtering](#understanding-the-filtering-options) ·
+[Outputs](#outputs) · [Demo](#demo)
+
+Keep all of your Terraform modules in one repository, and still version, release, and document each one on its own.
+
+Git tags apply to a whole repository, so modules that share one usually share its versions too: a change to one module
+becomes a new version of all of them, and Terraform downloads the entire repository to use a single module. This action
+removes that trade-off. It reads the pull requests and commit messages you already write and gives every module its own
+tags, GitHub releases, and wiki documentation:
+
+- **On every pull request**, it works out which modules changed and the version each one should get, and posts that
+  release plan as a comment.
+- **When the pull request merges**, it creates a Git tag and GitHub release for each changed module, comments with the
+  result, and updates a wiki page per module with a usage example, terraform-docs output, and a changelog.
+
+Releases happen only through pull requests; direct pushes to the default branch are not supported.
+
+Everything stays inside GitHub. Module contents live in Git tags and GitHub releases rather than in an external service
+such as Amazon S3, so there is nothing to host and nothing extra to authenticate. It works on GitHub.com and GitHub
+Enterprise Server (GHES).
 
 <p align="center">
   <a href="https://github.com/sponsors/TechPivot">
@@ -31,13 +47,20 @@ Server (GHES).
 
 ## 🚀 Features
 
-- **Per-module tags** – Each tag contains only that module's directory, so Terraform fetches the module rather than the
+- **Independent versions** – Each module gets its own tags and releases, and is versioned only from the commits that
+  touched its directory. One pull request can release several modules, each at its own level.
+- **Lean downloads** – A tag contains only its module's directory, so Terraform fetches that module rather than the
   whole repository.
-- **Commit-driven versioning** – The release level (major, minor, patch) comes from commit messages, and optionally the
-  pull request title, using [Conventional Commits](https://www.conventionalcommits.org/) or configurable keywords.
-- **Wiki generation** – One wiki page per module with a usage example, terraform-docs output, and a changelog.
-- **Release automation** – Creates tags, GitHub releases, and pull request comments.
-- **Orphan cleanup** – Removes tags and releases of modules that have been deleted.
+- **Versions from your commits** – The release level (major, minor, patch) follows
+  [Semantic Versioning](https://semver.org/) and comes from commit messages, and optionally the pull request title,
+  using [Conventional Commits](https://www.conventionalcommits.org/) or configurable keywords.
+- **A release plan before you merge** – Every pull request gets a comment showing which modules will be released, and at
+  which version.
+- **Wiki documentation** – One wiki page per module with a usage example, terraform-docs output, and a changelog.
+- **Safe to re-run** – Release state is recorded in pull request comments and release bodies, which persist, unlike
+  workflow artifacts. Re-running a merged pull request never releases a module twice, and finishes a release that was
+  interrupted.
+- **Automatic cleanup** – Removes the tags and releases of modules that have been deleted.
 - **GitHub only** – No external services; everything lives in your repository, on GitHub.com or GHES.
 - **Zero configuration** – Works with no inputs; every behavior can be tuned through [inputs](#input-parameters).
 
@@ -112,6 +135,37 @@ jobs:
 
 The defaults suit most repositories. See [Input Parameters](#input-parameters) to customize.
 
+### Step 3: Open a Pull Request
+
+Change a module and open a pull request. The action comments with a release plan like this one:
+
+| Module          | Type  | Latest Version | New Version | Release Details  |
+| --------------- | ----- | -------------- | ----------- | ---------------- |
+| `aws/vpc`       | minor | v1.1.0         | **v1.2.0**  | 📝 Changed Files |
+| `aws/s3-bucket` | patch | v2.0.3         | **v2.0.4**  | 📝 Changed Files |
+
+Merge the pull request, and the action creates the tags and releases, updates the wiki, and comments with a link to each
+release. A module that has never been released gets an initial release at `v1.0.0` (see `default-first-tag`), so the
+first merged pull request releases every module in the repository.
+
+> **Warning**: By default, the action deletes every tag and release in the repository that does not belong to a current
+> module (`delete-legacy-tags`). That is how it cleans up after deleted modules, but it also applies to tags and
+> releases the action did not create. If your repository has others that you want to keep, set
+> `delete-legacy-tags: false`. The release plan lists everything that will be deleted before you merge.
+
+### Step 4: Use a Released Module
+
+Point `source` at your repository and pin `ref` to the module's tag:
+
+```hcl
+module "vpc" {
+  source = "git::https://github.com/your-org/your-repo.git?ref=aws/vpc/v1.2.0"
+}
+```
+
+A tag contains only that module's files, so the source needs no subdirectory path. Each module's wiki page shows this
+snippet with the current version filled in.
+
 ## GitHub Enterprise Server (GHES) Support
 
 The action reads the server and API URLs from the runner environment, so it works on GHES with no extra configuration.
@@ -169,7 +223,7 @@ Every input has a default, so none are required.
 | `analyze-pr-title`               | Also analyze the pull request title, as one more commit message for every module the pull request changes. Suits squash-merge workflows where the title is the source of truth.<br><sub>[Details](#using-the-pull-request-title)</sub>                                                                                                                                                                      | `false`                                           |
 | `default-first-tag`              | Version for a module's first release, as `v#.#.#` or `#.#.#`.                                                                                                                                                                                                                                                                                                                                               | `v1.0.0`                                          |
 | `terraform-docs-version`         | [terraform-docs](https://github.com/terraform-docs/terraform-docs/releases) version used to generate wiki documentation.                                                                                                                                                                                                                                                                                    | `v0.21.0`                                         |
-| `delete-legacy-tags`             | Remove tags and releases of modules that no longer exist.                                                                                                                                                                                                                                                                                                                                                   | `true`                                            |
+| `delete-legacy-tags`             | Delete tags and releases that do not belong to a current module, such as those of deleted modules. This applies to every tag and release in the repository, including ones the action did not create.                                                                                                                                                                                                       | `true`                                            |
 | `disable-wiki`                   | Skip wiki generation.                                                                                                                                                                                                                                                                                                                                                                                       | `false`                                           |
 | `wiki-sidebar-changelog-max`     | Number of changelog entries shown per module in the wiki sidebar.                                                                                                                                                                                                                                                                                                                                           | `5`                                               |
 | `wiki-usage-template`            | Multi-line template that replaces the "Usage" section of each module's wiki page. Supports variables such as `{{module_name}}` and `{{latest_tag}}`.<br><sub>[Details](#configuring-the-wiki-usage-template)</sub>                                                                                                                                                                                          | [See below](#configuring-the-wiki-usage-template) |
@@ -257,35 +311,191 @@ without rewording a single commit.
 
 ### Understanding the Filtering Options
 
-All three inputs take comma-separated [minimatch](https://github.com/isaacs/minimatch) glob patterns. The implementation
-is in [`src/utils/file.ts`](https://github.com/techpivot/terraform-module-releaser/blob/main/src/utils/file.ts).
+Three inputs control which directories are treated as modules, which changes release them, and which files a release
+contains. They are easy to confuse, because they apply at different stages and their patterns are relative to different
+directories:
 
-- **`module-path-ignore`** excludes whole modules. A matching module is never versioned, released, or documented.
-  Typical uses are example, test, and documentation directories that contain `.tf` files.
-  - Patterns are relative to the workspace root, with no leading slash.
-  - `dir/**` matches what is inside `dir` but not `dir` itself. To match both, use `dir,dir/**`.
+| Input                            | What it decides                                           | Patterns are relative to | Default                                 |
+| -------------------------------- | --------------------------------------------------------- | ------------------------ | --------------------------------------- |
+| `module-path-ignore`             | Whether a directory is a module at all                    | The workspace root       | _(none)_                                |
+| `module-change-exclude-patterns` | Whether a changed file counts toward releasing its module | Each module directory    | `.gitignore,*.md,*.tftest.hcl,tests/**` |
+| `module-asset-exclude-patterns`  | Whether a file is included in its module's release        | Each module directory    | `.gitignore,*.md,*.tftest.hcl,tests/**` |
 
-  ```yaml
-  module-path-ignore: "**/examples/**,**/test/**,root-modules"
-  ```
+Each input takes a comma-separated list of [minimatch](https://github.com/isaacs/minimatch) glob patterns. Setting an
+input **replaces** its default list, so repeat any default patterns you still want. The matching code is in
+[`src/utils/file.ts`](https://github.com/techpivot/terraform-module-releaser/blob/main/src/utils/file.ts).
 
-- **`module-change-exclude-patterns`** lists files whose changes do not trigger a release. The files stay part of the
-  module; they just do not force a version bump.
-  - Patterns are relative to each module directory, not the workspace root.
-  - Matching uses `matchBase: true`, so `*.md` matches a Markdown file in any subdirectory.
+#### How the Action Applies Them
 
-  ```yaml
-  module-change-exclude-patterns: ".gitignore,*.md,docs/**,examples/**,*.tftest.hcl,tests/**"
-  ```
+1. **Find the modules.** Every directory below the workspace root that directly contains a `.tf` file is a module, at
+   any depth. `module-path-ignore` removes directories from that list.
+2. **Assign each changed file to a module.** A changed file belongs to the nearest directory, at or above it, that
+   contains `.tf` files. If that directory is an ignored module, the file is skipped. It does not count toward a parent
+   module either.
+3. **Decide which commits count.** A commit counts toward a module only if it changes at least one file in the module
+   that `module-change-exclude-patterns` does not match. A module is released when at least one commit counts toward it,
+   or when it has never been released.
+4. **Build the release.** The module's directory, including every subdirectory, is copied into the release, except for
+   the files that `module-asset-exclude-patterns` matches.
 
-  > **Warning**: Do not exclude `*.tf` files; they define the module and drive versioning.
+#### `module-path-ignore`
 
-- **`module-asset-exclude-patterns`** lists files left out of the release asset. Matching rules are the same as
-  `module-change-exclude-patterns`. These patterns never affect whether a release happens, only what the asset contains.
+Removes directories from the list of modules. An ignored module is never versioned, released, or documented, and changes
+to its files are disregarded. Use it for directories that contain `.tf` files but are not modules you publish:
 
-  ```yaml
-  module-asset-exclude-patterns: ".gitignore,*.md,examples/**,tests/**,*.tftest.hcl"
-  ```
+- Example configurations (`**/examples/**`)
+- Test modules and fixtures (`**/test/**`)
+- Documentation-focused modules (`**/docs/**`)
+- Any other directory with Terraform files that should not be versioned, such as root modules kept in the same
+  repository
+
+**Key details**
+
+- Patterns are matched against each module's path relative to the workspace root, such as `aws/vpc/examples/complete`.
+  Do not begin a pattern with `/` or `./`, and do not end it with `/`.
+- The whole path has to match. `examples` matches only a module at `examples` in the workspace root; `**/examples`
+  matches a module at an `examples` directory at any depth.
+- `dir` matches only a module located exactly at `dir`. `dir/**` matches only modules below `dir`, not `dir` itself. To
+  cover both, use both patterns: `dir,dir/**`.
+- Ignoring a module also ignores every module beneath it.
+- Ignoring a nested directory does not remove its files from the parent module's release. To leave them out, also add a
+  pattern to `module-asset-exclude-patterns`.
+
+```yaml
+module-path-ignore: "**/examples/**,**/test/**,legacy/network,environments/**"
+```
+
+This ignores every module below an `examples/` or `test/` directory, the module at `legacy/network` together with
+anything beneath it, and every module below `environments/`.
+
+> **Warning**: A module that was released before and is then ignored looks like a deleted module. With
+> `delete-legacy-tags` enabled (the default), its existing tags and releases are deleted when the next pull request
+> merges.
+
+#### `module-change-exclude-patterns`
+
+Lists the files whose changes do not call for a release. The files stay part of the module; a commit that changes
+nothing else in the module simply does not count. Documentation, tests, and examples are the usual candidates.
+
+**Key details**
+
+- Patterns are matched against each file's path relative to its **module directory**, not the workspace root. For
+  `aws/vpc/docs/guide.md` in the module `aws/vpc`, the path tested is `docs/guide.md`.
+- A pattern without a `/` matches the file name at any depth (`matchBase: true`), so `*.md` matches both `README.md` and
+  `docs/guide.md`.
+- A pattern with a `/` has to match the whole path from the module directory. `tests/**` matches
+  `tests/unit/main.tftest.hcl` but not `scripts/tests/run.sh`. Use `**/tests/**` to match at any depth.
+- A commit that changes both excluded files and other files still counts, and is listed in the changelog.
+- Excluding a file here does not remove it from the release. That is what `module-asset-exclude-patterns` is for.
+
+**Common uses**
+
+- Documentation (`*.md`, `docs/**`)
+- Tests (`tests/**`, `*.tftest.hcl`)
+- Examples (`examples/**`)
+- Metadata files (`.gitignore`, `.gitattributes`)
+
+```yaml
+module-change-exclude-patterns: ".gitignore,*.md,docs/**,examples/**,*.tftest.hcl,tests/**"
+```
+
+> **Warning**: Never exclude `*.tf` files. They define the module and drive its versioning, and the action stops with an
+> error if `*.tf` is in this list.
+
+#### `module-asset-exclude-patterns`
+
+Lists the files left out of a module's release. This keeps what Terraform downloads small by omitting tests, examples,
+and documentation.
+
+**Key details**
+
+- Patterns follow the same rules as `module-change-exclude-patterns`: relative to the **module directory**, with
+  `matchBase: true`.
+- Applied when the module's files are copied into its release. The copy includes every subdirectory, even one that is a
+  module of its own or is ignored by `module-path-ignore`.
+- These patterns never affect whether a module is released, only what the release contains.
+- With the defaults, a module's Markdown files (its `README.md` included) and its tests are not in the release.
+
+**Common uses**
+
+- Test directories and files (`tests/**`, `*.tftest.hcl`)
+- Documentation the module does not need to function (`*.md`)
+- Development-only files (`.gitignore`, `CHANGELOG.md`)
+- Example code (`examples/**`)
+
+```yaml
+module-asset-exclude-patterns: ".gitignore,*.md,examples/**,tests/**,*.tftest.hcl"
+```
+
+> **Important**: Unlike `module-change-exclude-patterns`, these patterns only affect what goes into the release, not
+> whether a release happens. `*.tf` is rejected in this list as well.
+
+#### How the Two Exclude Lists Combine
+
+The two lists are independent, so a file can match neither, one, or both:
+
+| The file matches                      | A change to it releases the module | It is included in the release |
+| ------------------------------------- | ---------------------------------- | ----------------------------- |
+| Neither list                          | Yes                                | Yes                           |
+| `module-change-exclude-patterns` only | No                                 | Yes                           |
+| `module-asset-exclude-patterns` only  | Yes                                | No                            |
+| Both lists                            | No                                 | No                            |
+
+Two of these rows need care:
+
+- **Change-excluded only**: The file ships, but an edit to it alone publishes nothing. The edit reaches consumers with
+  the module's next release.
+- **Asset-excluded only**: An edit publishes a new version with exactly the same contents as the one before. A file that
+  should not ship usually should not trigger a release either, so list it in both.
+
+The two defaults are identical for this reason.
+
+#### Pattern Rules Worth Knowing
+
+- **Lists are split on commas.** Spaces around each pattern are trimmed. Brace patterns such as `*.{md,txt}` cannot be
+  used; write `*.md,*.txt`.
+- **Patterns are case-sensitive.** `*.md` does not match `README.MD`.
+- **Wildcards skip dotfiles.** `*.hcl` does not match `.terraform.lock.hcl`, and `tests/**` does not match
+  `tests/.gitkeep`. Name a dotfile explicitly, as the default `.gitignore` pattern does.
+- **A directory name alone does not match its contents.** In the two exclude lists, write `docs/**`, not `docs` or
+  `docs/`.
+- **There is no re-include.** Every pattern is tested on its own, and one match is enough. A leading `!` does not bring
+  a file back as it does in a `.gitignore` file; it inverts that one pattern, so `!*.tf` excludes every file that is not
+  a `.tf` file.
+
+#### Example: Modules with Examples and Tests
+
+A common layout keeps runnable examples and tests inside each module:
+
+```shell
+aws/vpc
+├── main.tf
+├── README.md
+├── examples
+│   └── complete
+│       └── main.tf
+└── tests
+    └── default.tftest.hcl
+```
+
+Because `examples/complete` contains a `.tf` file, the action would release it as a module of its own. This
+configuration keeps `aws/vpc` as the only module, releases it only for real changes, and leaves the examples and tests
+out of what it publishes:
+
+```yaml
+module-path-ignore: "**/examples/**"
+module-change-exclude-patterns: ".gitignore,*.md,*.tftest.hcl,tests/**,examples/**"
+module-asset-exclude-patterns: ".gitignore,*.md,*.tftest.hcl,tests/**,examples/**"
+```
+
+- `module-path-ignore` stops `aws/vpc/examples/complete` from being released as a module.
+- `examples/**` in `module-change-exclude-patterns` covers the files under `examples/` that still belong to `aws/vpc`,
+  such as `examples/shared.tfvars`.
+- `examples/**` in `module-asset-exclude-patterns` keeps the whole `examples/` directory out of the `aws/vpc` release.
+
+The `tests/` directory needs nothing extra: it has no `.tf` files, so it is part of `aws/vpc`, and the default patterns
+already cover it. If your tests include helper modules with their own `.tf` files, add `**/tests/**` to
+`module-path-ignore` as well.
 
 ### Configuring the Wiki Usage Template
 
@@ -495,21 +705,6 @@ that:
   is why `sudo` is needed; job containers frequently ship without it.
 - On Windows, PowerShell is available and the job can write to the Windows system directory.
 - The runner's architecture is supported: `amd64` or `arm64` on any of these systems, or `arm` on Linux and FreeBSD.
-
-## Parsing Behavior
-
-- Release levels follow [Semantic Versioning](https://semver.org/) and are derived from commit messages, using
-  [Conventional Commits](https://www.conventionalcommits.org/) by default or keywords with `semver-mode: keywords`.
-- Each module is versioned from only the commits that touched its directory, so one pull request can release several
-  modules at different levels. The pull request title, when `analyze-pr-title` is enabled, is the one exception: it
-  applies to every module the pull request changes.
-
-## Notes
-
-- The action runs only on the `pull_request` event. It records release state in pull request comments and release
-  bodies, which persist, unlike workflow artifacts. Direct pushes to the default branch are not supported.
-- Nothing leaves GitHub: module contents live in Git tags and GitHub releases rather than in an external service such as
-  Amazon S3.
 
 ## License
 
