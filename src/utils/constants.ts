@@ -75,6 +75,18 @@ export const RELEASE_REASON = {
 } as const;
 
 /**
+ * Release type source constants - what decided a module's release type
+ */
+export const RELEASE_TYPE_SOURCE = {
+  /** A commit matches the release type, and the pull request title, if analyzed, matches nothing higher */
+  COMMITS: 'commits',
+  /** The pull request title matches a higher release type than any commit (`analyze-pr-title`) */
+  PR_TITLE: 'pr-title',
+  /** Nothing matches a rule of the active mode, so the default level applies */
+  DEFAULT_LEVEL: 'default-level',
+} as const;
+
+/**
  * Wiki status constants - status of wiki operations
  */
 export const WIKI_STATUS = {

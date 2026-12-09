@@ -1,4 +1,4 @@
-import type { RELEASE_REASON, RELEASE_TYPE, SEMVER_MODE } from '@/utils/constants';
+import type { RELEASE_REASON, RELEASE_TYPE, RELEASE_TYPE_SOURCE, SEMVER_MODE } from '@/utils/constants';
 
 /**
  * Common types used across the application
@@ -23,6 +23,17 @@ export type ReleaseType = (typeof RELEASE_TYPE)[keyof typeof RELEASE_TYPE];
  * @see {@link RELEASE_REASON} for the available release reason values
  */
 export type ReleaseReason = (typeof RELEASE_REASON)[keyof typeof RELEASE_REASON];
+
+/**
+ * Represents what decided a module's release type: its commits, the pull request title, or the
+ * default level.
+ *
+ * This type is derived from the `RELEASE_TYPE_SOURCE` constant object,
+ * ensuring that only valid predefined sources can be used.
+ *
+ * @see {@link RELEASE_TYPE_SOURCE} for the available source values
+ */
+export type ReleaseTypeSource = (typeof RELEASE_TYPE_SOURCE)[keyof typeof RELEASE_TYPE_SOURCE];
 
 /**
  * Represents the semver mode used to determine version bumps.
