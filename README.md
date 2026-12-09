@@ -57,11 +57,10 @@ Enterprise Server (GHES).
 - **A release plan before you merge** – Every pull request gets a comment showing which modules will be released, and at
   which version.
 - **Wiki documentation** – One wiki page per module with a usage example, terraform-docs output, and a changelog.
-- **Safe to re-run** – Release state is recorded in pull request comments and release bodies, which persist, unlike
-  workflow artifacts. Re-running a merged pull request never releases a module twice, and finishes a release that was
-  interrupted.
-- **Automatic cleanup** – Removes the tags and releases of modules that have been deleted.
-- **GitHub only** – No external services; everything lives in your repository, on GitHub.com or GHES.
+- **Safe to re-run** – Each release records the pull request that created it. Re-running a merged pull request never
+  releases a module twice, and finishes a release that was interrupted.
+- **Automatic cleanup** – Removes tags and releases that no longer belong to a module, such as those of deleted modules.
+- **GitHub only** – No external storage or service to run; everything lives in your repository, on GitHub.com or GHES.
 - **Zero configuration** – Works with no inputs; every behavior can be tuned through [inputs](#input-parameters).
 
 ## Demo
@@ -100,11 +99,15 @@ a monorepo:
 
 ### Step 1: Enable and Initialize GitHub Wiki
 
-GitHub has no API to enable or initialize a wiki, so do this once by hand (skip it if you set `disable-wiki: true`):
+GitHub has no API to initialize a wiki, so do this once by hand (skip it if you set `disable-wiki: true`):
 
 1. In the repository **Settings** tab, under **Features**, check **Wikis**
 1. Open the **Wiki** tab and click **Create the first page**
 1. Enter any title and content, then click **Save Page**
+
+> **Note**: The action manages the whole wiki. Every merge replaces the wiki's contents with the generated pages, so
+> pages written by hand, including the one you create here, are removed. If you keep other content in the wiki, set
+> `disable-wiki: true`.
 
 ### Step 2: Configure the Action
 
@@ -145,8 +148,8 @@ Change a module and open a pull request. The action comments with a release plan
 | `aws/s3-bucket` | patch | v2.0.3         | **v2.0.4**  | 📝 Changed Files |
 
 Merge the pull request, and the action creates the tags and releases, updates the wiki, and comments with a link to each
-release. A module that has never been released gets an initial release at `v1.0.0` (see `default-first-tag`), so the
-first merged pull request releases every module in the repository.
+release. A module that has never been released gets an initial release at `v1.0.0` (see `default-first-tag`), whatever
+its commit messages say, so the first merged pull request releases every module in the repository.
 
 > **Warning**: By default, the action deletes every tag and release in the repository that does not belong to a current
 > module (`delete-legacy-tags`). That is how it cleans up after deleted modules, but it also applies to tags and
@@ -300,7 +303,7 @@ without rewording a single commit.
 - The highest level across the title and a module's commits wins, so the title never lowers a level that a commit
   matched. In the Release Plan comment, a footnote marks each version whose level the title set.
 - `default-semver-level` applies only when neither the title nor any commit matches.
-- The title never causes a release by itself. Modules the pull request did not change are not released.
+- The title never causes a release by itself: it does not release a module that the pull request did not change.
 - In `keywords` mode, a keyword matches anywhere in the title, ignoring case, so a plain-English title can match by
   accident. With the default keywords, "Defeat flaky plan output" is a minor release because it contains `feat`, and
   "Document non-breaking change to tags" is a major release because it contains `breaking change`. A `feat!:` title is
@@ -325,23 +328,12 @@ Each input takes a comma-separated list of [minimatch](https://github.com/isaacs
 input **replaces** its default list, so repeat any default patterns you still want. The matching code is in
 [`src/utils/file.ts`](https://github.com/techpivot/terraform-module-releaser/blob/main/src/utils/file.ts).
 
-#### How the Action Applies Them
-
-1. **Find the modules.** Every directory below the workspace root that directly contains a `.tf` file is a module, at
-   any depth. `module-path-ignore` removes directories from that list.
-2. **Assign each changed file to a module.** A changed file belongs to the nearest directory, at or above it, that
-   contains `.tf` files. If that directory is an ignored module, the file is skipped. It does not count toward a parent
-   module either.
-3. **Decide which commits count.** A commit counts toward a module only if it changes at least one file in the module
-   that `module-change-exclude-patterns` does not match. A module is released when at least one commit counts toward it,
-   or when it has never been released.
-4. **Build the release.** The module's directory, including every subdirectory, is copied into the release, except for
-   the files that `module-asset-exclude-patterns` matches.
-
 #### `module-path-ignore`
 
-Removes directories from the list of modules. An ignored module is never versioned, released, or documented, and changes
-to its files are disregarded. Use it for directories that contain `.tf` files but are not modules you publish:
+The action treats every directory that directly contains a `.tf` file as a module. `module-path-ignore` removes
+directories from that list. An ignored module is never versioned, released, or documented, and changes to its files are
+disregarded; they do not count toward a parent module either. Use it for directories that contain `.tf` files but are
+not modules you publish:
 
 - Example configurations (`**/examples/**`)
 - Test modules and fixtures (`**/test/**`)
@@ -430,26 +422,6 @@ module-asset-exclude-patterns: ".gitignore,*.md,examples/**,tests/**,*.tftest.hc
 > **Important**: Unlike `module-change-exclude-patterns`, these patterns only affect what goes into the release, not
 > whether a release happens. `*.tf` is rejected in this list as well.
 
-#### How the Two Exclude Lists Combine
-
-The two lists are independent, so a file can match neither, one, or both:
-
-| The file matches                      | A change to it releases the module | It is included in the release |
-| ------------------------------------- | ---------------------------------- | ----------------------------- |
-| Neither list                          | Yes                                | Yes                           |
-| `module-change-exclude-patterns` only | No                                 | Yes                           |
-| `module-asset-exclude-patterns` only  | Yes                                | No                            |
-| Both lists                            | No                                 | No                            |
-
-Two of these rows need care:
-
-- **Change-excluded only**: The file ships, but an edit to it alone publishes nothing. The edit reaches consumers with
-  the module's next release.
-- **Asset-excluded only**: An edit publishes a new version with exactly the same contents as the one before. A file that
-  should not ship usually should not trigger a release either, so list it in both.
-
-The two defaults are identical for this reason.
-
 #### Pattern Rules Worth Knowing
 
 - **Lists are split on commas.** Spaces around each pattern are trimmed. Brace patterns such as `*.{md,txt}` cannot be
@@ -467,7 +439,7 @@ The two defaults are identical for this reason.
 
 A common layout keeps runnable examples and tests inside each module:
 
-```shell
+```text
 aws/vpc
 ├── main.tf
 ├── README.md
@@ -652,14 +624,15 @@ jobs:
 }
 ```
 
-On the `closed` event, `latestTag` in `changed-modules-map` is the version before this pull request and `releaseTag` is
-the tag the release actually resolved to. Use `releaseTag` to reference the newly published version.
+When the pull request merges, `latestTag` in `changed-modules-map` is the module's latest tag at the start of the run,
+which is the version before this pull request unless the run is a re-run, and `releaseTag` is the tag the release
+actually resolved to. Use `releaseTag` to reference the newly published version.
 
 #### The `action` field (`closed` event only)
 
 Releases are idempotent and self-healing, so a merge re-run does not always create a new version: it may find the module
-already released, or recover a missing release onto an existing tag. Each `changed-modules-map` entry on the `closed`
-event therefore carries an `action` field, and `releaseTag` always names a tag that exists:
+already released, or recover a missing release onto an existing tag. Each `changed-modules-map` entry therefore carries
+an `action` field when the pull request merges, and a `releaseTag` that is set always names a tag that exists:
 
 | `action`    | Meaning                                                                       | `releaseTag`     |
 | ----------- | ----------------------------------------------------------------------------- | ---------------- |
@@ -669,7 +642,7 @@ event therefore carries an `action` field, and `releaseTag` always names a tag t
 | `none`      | Nothing was released for this module on this run.                             | `null`           |
 
 Branch on `action` before treating `releaseTag` as newly published, for example to avoid re-publishing to a registry on
-a workflow re-run:
+a workflow re-run. This example assumes the action's step has `id: release`:
 
 ```yaml
 - name: Publish newly released modules
@@ -678,7 +651,8 @@ a workflow re-run:
       | jq -r 'to_entries[] | select(.value.action == "created") | .value.releaseTag'
 ```
 
-On `opened` and `synchronize` runs there is no `action` field, and `releaseTag` is the version that _would_ be created.
+On every other run, including a pull request that is closed without merging, there is no `action` field, and
+`releaseTag` is the version that _would_ be created.
 
 ## Terraform Docs Configuration
 

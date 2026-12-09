@@ -75,7 +75,7 @@ inputs:
     required: true
     default: "false"
   default-first-tag:
-    description: Specifies the default tag version. (Should be in format v#.#.#)
+    description: Specifies the version for a module's first release, in the format v#.#.# or #.#.#.
     required: true
     default: v1.0.0
   terraform-docs-version:
@@ -185,8 +185,8 @@ inputs:
       Examples with different separators:
       - "/" (default): modules/aws/s3-bucket/v1.0.0
       - "-": modules-aws-s3-bucket-v1.0.0  
-      - "_": modules_aws_s3_bucket_v1.0.0
-      - ".": modules.aws.s3.bucket.v1.0.0
+      - "_": modules_aws_s3-bucket_v1.0.0
+      - ".": modules.aws.s3-bucket.v1.0.0
     required: true
     default: /
   use-version-prefix:

@@ -129,7 +129,7 @@ The action generates wiki usage blocks (customizable via `wiki-usage-template`) 
 
 ```hcl
 module "my_module" {
-  source = "git::https://github.com/<owner>/<repo>.git//<module-path>?ref=<module-path>/v1.2.3"
+  source = "git::https://github.com/<owner>/<repo>.git?ref=<module-path>/v1.2.3"
 }
 ```
 
@@ -137,7 +137,7 @@ Or, when `use-ssh-source-format: true`:
 
 ```hcl
 module "my_module" {
-  source = "git::ssh://git@github.com/<owner>/<repo>.git//<module-path>?ref=<module-path>/v1.2.3"
+  source = "git::ssh://git@github.com/<owner>/<repo>.git?ref=<module-path>/v1.2.3"
 }
 ```
 
@@ -153,12 +153,16 @@ further guarantees immutability even if someone force-pushes a tag.
 When modules are **deleted** from the monorepo, their orphaned tags and releases become stale. If
 `delete-legacy-tags: true` is configured, the action:
 
-1. Calls `TerraformModule.getTagsToDelete(allTags, terraformModules)` — finds tags that match `MODULE_TAG_REGEX` but
-   have no corresponding module directory in the workspace.
-2. Calls `TerraformModule.getReleasesToDelete(allReleases, terraformModules)` — finds releases whose tag names have no
-   corresponding module directory in the workspace.
+1. Calls `TerraformModule.getTagsToDelete(allTags, terraformModules)` — finds every tag that no current module is
+   associated with. A tag that does not match `MODULE_TAG_REGEX` is associated with no module, so it is selected too.
+2. Calls `TerraformModule.getReleasesToDelete(allReleases, terraformModules)` — finds every release whose tag no current
+   module is associated with, by the same rule.
 3. Calls `deleteTags()` (`src/tags.ts`) which issues `DELETE /repos/{owner}/{repo}/git/refs/tags/{tag}` per tag.
 4. Calls `deleteReleases()` (`src/releases.ts`) which issues `DELETE /repos/{owner}/{repo}/releases/{id}` per release.
+
+The selection rule is "not associated with a current module", not "created by this action". It therefore also covers
+tags and releases that something else created, and those of a module that `module-path-ignore` now hides. The README
+warns about both in Getting Started and under the filtering options.
 
 ## Tag Fetching (`getAllTags`)
 
