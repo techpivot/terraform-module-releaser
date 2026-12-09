@@ -258,8 +258,8 @@ Both methods are always detected regardless of commit type.
   action _always_ bumps at minimum PATCH because every PR with module changes must produce a release.
 - **Fallback**: If a commit message does not conform to the conventional format (no recognized `type:` prefix), it is
   treated as unmatched and the `default-semver-level` is used as the fallback.
-- **Highest wins**: When a PR has multiple commits, the highest-priority release type across all commits is used
-  (MAJOR > MINOR > PATCH).
+- **Highest wins**: When a PR has multiple commits, the highest-priority release type across all commits is used (MAJOR >
+  MINOR > PATCH).
 - **Pull request title**: With `analyze-pr-title: true`, the title is analyzed like an extra commit message for every
   module the PR changes. In this mode a squash-style title such as `feat!: drop provider v3` releases a major version
   without rewording commits. The highest release type across the title and commits wins, so the title never reduces a

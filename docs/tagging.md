@@ -85,6 +85,7 @@ idempotency/self-heal model. For each module released via Step 3, the action:
 5. **Configures HTTPS authentication** via `http.extraheader` (base64-encoded token) — same method used by the official
    `actions/checkout` action.
 6. **Runs a sequence of Git commands** in the temp dir:
+
    ```
    git config --local user.name  "GitHub Actions"
    git config --local user.email "<id>+github-actions[bot]@users.noreply.github.com"

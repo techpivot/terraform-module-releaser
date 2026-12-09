@@ -13,9 +13,13 @@
       "*.md",
       "*.ts",
       "*.json",
+      "**/*.yml",
       "__mocks__/**/*.ts",
       "__tests__/**/*.ts",
+      ".claude/**/*.md",
       ".devcontainer/*.json",
+      ".github/**/*.md",
+      "docs/**/*.md",
       "src/**/*.ts",
       "scripts/**/*"
     ]
@@ -45,6 +49,20 @@
     }
   },
   "json": {
+    "formatter": {
+      "enabled": true
+    }
+  },
+  "markdown": {
+    "parser": {
+      "frontmatter": true
+    },
+    "formatter": {
+      "enabled": true,
+      "proseWrap": "always"
+    }
+  },
+  "yaml": {
     "formatter": {
       "enabled": true
     }
