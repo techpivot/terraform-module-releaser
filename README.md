@@ -36,8 +36,8 @@ tags, GitHub releases, and wiki documentation:
 Releases happen only through pull requests; direct pushes to the default branch are not supported.
 
 Everything stays inside GitHub. Module contents live in Git tags and GitHub releases rather than in an external service
-such as Amazon S3, so there is nothing to host and nothing extra to authenticate. It works on GitHub.com and GitHub
-Enterprise Server (GHES).
+such as Amazon S3, so there is nothing to host and nothing extra to authenticate. The action works on GitHub.com and
+GitHub Enterprise Server (GHES).
 
 <p align="center">
   <a href="https://github.com/sponsors/TechPivot">
@@ -624,9 +624,9 @@ jobs:
 }
 ```
 
-When the pull request merges, `latestTag` in `changed-modules-map` is the module's latest tag at the start of the run,
-which is the version before this pull request unless the run is a re-run, and `releaseTag` is the tag the release
-actually resolved to. Use `releaseTag` to reference the newly published version.
+When the pull request merges, `latestTag` in `changed-modules-map` is the module's latest tag at the start of the run:
+the version before this pull request, unless the run is a re-run. `releaseTag` is the tag the release actually resolved
+to; use it to reference the newly published version.
 
 #### The `action` field (`closed` event only)
 
