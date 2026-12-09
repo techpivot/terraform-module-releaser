@@ -429,6 +429,146 @@ describe('pull-request', () => {
       expect(endGroup).toHaveBeenCalled();
     });
 
+    describe('release type notes', () => {
+      const titleNote = '<sup>1</sup> Set by the pull request title. (`analyze-pr-title`)';
+
+      // Modules whose only commit is a minor, a major, and one that matches no rule in either mode
+      const minorModule = createMockTerraformModule({
+        directory: '/minor-module',
+        tags: ['minor-module/v1.0.0'],
+        commits: [{ sha: 'abc123', message: 'feat: add option', files: ['main.tf'] }],
+      });
+      const majorModule = createMockTerraformModule({
+        directory: '/major-module',
+        tags: ['major-module/v1.0.0'],
+        commits: [{ sha: 'def456', message: 'feat!: remove variable', files: ['main.tf'] }],
+      });
+      const plainModule = createMockTerraformModule({
+        directory: '/plain-module',
+        tags: ['plain-module/v1.0.0'],
+        commits: [{ sha: 'ghi789', message: 'update configuration', files: ['main.tf'] }],
+      });
+      // A module that has never been released
+      const newModule = createMockTerraformModule({
+        directory: '/new-module',
+        tags: [],
+        commits: [{ sha: 'jkl012', message: 'feat: first version', files: ['main.tf'] }],
+      });
+      const allModules: TerraformModule[] = [minorModule, majorModule, plainModule, newModule];
+
+      /** Posts the release plan for the given modules and returns the comment body that was sent. */
+      const getPostedBody = async (modules: TerraformModule[] = allModules): Promise<string> => {
+        stubOctokitReturnData('issues.createComment', {
+          data: { id: 1, html_url: 'https://github.com/org/repo/pull/1#issuecomment-1' },
+        });
+        stubOctokitReturnData('issues.listComments', { data: [] });
+
+        await addReleasePlanComment(modules, [], [], { status: WIKI_STATUS.SUCCESS });
+
+        return vi.mocked(context.octokit.rest.issues.createComment).mock.calls[0]?.[0]?.body ?? '';
+      };
+
+      beforeEach(() => {
+        config.resetDefaults();
+        context.resetDefaults();
+        context.useMockOctokit();
+        config.set({ analyzePrTitle: true, semverMode: 'conventional-commits' });
+      });
+
+      afterAll(() => {
+        config.resetDefaults();
+        context.resetDefaults();
+      });
+
+      it('should footnote only the versions the pull request title raised', async () => {
+        context.set({ prTitle: 'feat!: drop provider v3' });
+
+        const body = await getPostedBody();
+
+        // The title raises the minor and the unmatched module; the major module already has a major commit
+        expect(body.match(/\| major \| v1\.0\.0 \| \*\*v2\.0\.0\*\*<sup>1<\/sup> \|/g)).toHaveLength(2);
+        expect(body.match(/\| major \| v1\.0\.0 \| \*\*v2\.0\.0\*\* \|/g)).toHaveLength(1);
+        expect(body).toContain('| **v1.0.0** | 🆕 Initial Release');
+        expect(body).toContain(`${titleNote}\n`);
+        expect(body).not.toContain('default level used');
+      });
+
+      it('should footnote the default level when the title matches nothing and neither do the commits', async () => {
+        context.set({ prTitle: 'Update the modules' });
+
+        const body = await getPostedBody();
+
+        // Two modules take their release type from a commit; the third matches nothing
+        expect(body).toContain('| minor | v1.0.0 | **v1.1.0** |');
+        expect(body).toContain('| major | v1.0.0 | **v2.0.0** |');
+        expect(body).toContain('| patch | v1.0.0 | **v1.0.1**<sup>1</sup> |');
+        expect(body).toContain('<sup>1</sup> No Conventional Commit found; default level used.\n');
+        expect(body).not.toContain('Set by the pull request title');
+      });
+
+      it.each([
+        {
+          name: 'conventional-commits',
+          semverMode: 'conventional-commits' as const,
+          note: '<sup>1</sup> No Conventional Commit found; default level used.',
+        },
+        {
+          name: 'keywords',
+          semverMode: 'keywords' as const,
+          note: '<sup>1</sup> No keyword matched; default level used.',
+        },
+      ])(
+        'should footnote the default level in $name mode with analyze-pr-title disabled',
+        async ({ semverMode, note }) => {
+          config.set({ analyzePrTitle: false, semverMode });
+          context.set({ prTitle: 'feat!: drop provider v3' });
+
+          const body = await getPostedBody([minorModule, plainModule]);
+
+          expect(body).toContain('| minor | v1.0.0 | **v1.1.0** |');
+          expect(body).toContain('| patch | v1.0.0 | **v1.0.1**<sup>1</sup> |');
+          expect(body).toContain(`${note}\n`);
+          expect(body).not.toContain('Set by the pull request title');
+        },
+      );
+
+      it.each([
+        {
+          name: 'every release type comes from a commit',
+          analyzePrTitle: false,
+          prTitle: 'feat!: drop provider v3',
+          modules: [minorModule, majorModule],
+        },
+        {
+          name: 'the title only ties the commits',
+          analyzePrTitle: true,
+          prTitle: 'feat: add another option',
+          modules: [minorModule],
+        },
+        {
+          name: 'a commit outranks the title',
+          analyzePrTitle: true,
+          prTitle: 'fix: correct typo',
+          modules: [minorModule, majorModule],
+        },
+        {
+          name: 'every module is an initial release',
+          analyzePrTitle: true,
+          prTitle: 'feat!: drop provider v3',
+          modules: [newModule],
+        },
+      ])('should add no notes when $name', async ({ analyzePrTitle, prTitle, modules }) => {
+        config.set({ analyzePrTitle });
+        context.set({ prTitle });
+
+        const body = await getPostedBody(modules);
+
+        expect(body).not.toContain('<sup>1</sup>');
+        expect(body).not.toContain('analyze-pr-title');
+        expect(body).not.toContain('default level used');
+      });
+    });
+
     it('should handle empty module updates', async () => {
       stubOctokitReturnData('issues.createComment', {
         data: { id: 1, html_url: 'https://github.com/org/repo/pull/1#issuecomment-1' },

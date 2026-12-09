@@ -2,13 +2,15 @@ import { getPullRequestChangelog } from '@/changelog';
 import { config } from '@/config';
 import { context } from '@/context';
 import { TerraformModule } from '@/terraform-module';
-import type { CommitDetails, GitHubRelease, ReleaseOutcome, WikiStatusResult } from '@/types';
+import type { CommitDetails, GitHubRelease, ReleaseOutcome, ReleaseTypeSource, WikiStatusResult } from '@/types';
 import {
   BRANDING_COMMENT,
   LEGACY_PR_RELEASE_COMMENT_MARKER,
   PROJECT_URL,
   PR_RELEASE_COMMENT_MARKER,
   PR_SUMMARY_MARKER,
+  RELEASE_TYPE_SOURCE,
+  SEMVER_MODE,
   WIKI_STATUS,
 } from '@/utils/constants';
 
@@ -16,6 +18,49 @@ import { hasStandaloneMarkerLine } from '@/utils/markers';
 import { getWikiLink, isWikiCheckFailure } from '@/wiki';
 import { debug, endGroup, info, startGroup, warning } from '@actions/core';
 import { RequestError } from '@octokit/request-error';
+
+/**
+ * Release type sources the release plan footnotes, in the order their notes are numbered. Only the
+ * sources that occur are numbered. In practice a comment shows at most one of them: once the pull
+ * request title matches a rule, no module falls back to the default level.
+ *
+ * DESIGN DECISION: a version is footnoted only when its release type did NOT come from the module's own
+ * commits. That is a deliberate middle ground, not an oversight:
+ *
+ * - A note for every case (title set it, commit outranked the title, title ignored, nothing matched) was
+ *   accurate but too much text; two of those only restate the normal behavior, where the commits decide.
+ * - A closing line or a collapsed section listing the configuration duplicated the action log, which
+ *   already prints every input.
+ * - A label in the Release Details column added a line to every row, and that column says why a module is
+ *   released, not how its version was chosen.
+ * - No notes at all left the confusing case unexplained: a module whose own commits are a patch getting a
+ *   major release because of the pull request title.
+ *
+ * The notes do not depend on a display option, and the default-level note is shown whether or not
+ * `analyze-pr-title` is enabled. When changing this, add a note only for a release type a reader cannot
+ * infer from the module's commits, keep it to one short sentence, and keep the mark on the version.
+ * See "Release Plan Footnotes" in docs/architecture.md.
+ */
+const RELEASE_TYPE_NOTE_SOURCES: readonly ReleaseTypeSource[] = [
+  RELEASE_TYPE_SOURCE.PR_TITLE,
+  RELEASE_TYPE_SOURCE.DEFAULT_LEVEL,
+];
+
+/**
+ * Returns the release plan note for a release type that did not come from the module's own commits.
+ *
+ * @param source - What decided the release type
+ * @returns The note text, without its footnote number
+ */
+function getReleaseTypeNote(source: ReleaseTypeSource): string {
+  if (source === RELEASE_TYPE_SOURCE.PR_TITLE) {
+    return 'Set by the pull request title. (`analyze-pr-title`)';
+  }
+
+  return config.semverMode === SEMVER_MODE.CONVENTIONAL_COMMITS
+    ? 'No Conventional Commit found; default level used.'
+    : 'No keyword matched; default level used.';
+}
 
 /**
  * GraphQL mutation to minimize (collapse) an issue/pull request comment as outdated.
@@ -320,12 +365,22 @@ export async function addReleasePlanComment(
         '| Module | Type | Latest<br>Version | New<br>Version | Release<br>Details |',
         '|--|--|--|--|--|',
       );
+      // Footnoted release type sources that occur in the rows below, in note order
+      const notedSources = RELEASE_TYPE_NOTE_SOURCES.filter((source) =>
+        terraformModulesToRelese.some((module) => module.getReleaseTypeSource() === source),
+      );
+
       for (const module of terraformModulesToRelese) {
         // Prevent module name from wrapping on hyphens in table cells (Doesn't work reliably)
         const name = `<nobr><code>${module.name}</code></nobr>`;
         const type = module.getReleaseType();
         const latestVersion = module.getLatestTagVersion() ?? '';
         const releaseTagVersion = module.getReleaseTagVersion();
+
+        // Footnote a version whose release type was set by the pull request title or by the default level
+        const releaseTypeSource = module.getReleaseTypeSource();
+        const noteIndex = releaseTypeSource === null ? -1 : notedSources.indexOf(releaseTypeSource);
+        const releaseTypeNoteMark = noteIndex === -1 ? '' : `<sup>${noteIndex + 1}</sup>`;
 
         // Generate simple reason labels with emojis
         const reasonLabels = [];
@@ -348,7 +403,14 @@ export async function addReleasePlanComment(
         }
 
         commentBody.push(
-          `| ${name} | ${type} | ${latestVersion} | **${releaseTagVersion}** | ${reasonLabels.join('<br>')} |`,
+          `| ${name} | ${type} | ${latestVersion} | **${releaseTagVersion}**${releaseTypeNoteMark} | ${reasonLabels.join('<br>')} |`,
+        );
+      }
+
+      if (notedSources.length > 0) {
+        commentBody.push(
+          '',
+          ...notedSources.map((source, index) => `<sup>${index + 1}</sup> ${getReleaseTypeNote(source)}`),
         );
       }
     }

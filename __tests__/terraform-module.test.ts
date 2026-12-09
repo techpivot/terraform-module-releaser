@@ -6,7 +6,7 @@ import { context } from '@/mocks/context';
 import { TerraformModule } from '@/terraform-module';
 import { createMockTerraformModule, createMockTags } from '@/tests/helpers/terraform-module';
 import type { CommitDetails, GitHubRelease } from '@/types';
-import { RELEASE_REASON, RELEASE_TYPE } from '@/utils/constants';
+import { RELEASE_REASON, RELEASE_TYPE, RELEASE_TYPE_SOURCE } from '@/utils/constants';
 import { endGroup, info, startGroup } from '@actions/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -793,6 +793,124 @@ describe('TerraformModule', () => {
         context.set({ prTitle: 'feat!: bump provider' });
 
         expect(module.getReleaseType()).toBe(RELEASE_TYPE.MAJOR);
+      });
+    });
+
+    describe('getReleaseTypeSource()', () => {
+      /** A released module whose only commit matches no rule in either mode. */
+      const createUnmatchedModule = (): TerraformModule => {
+        const unmatched = new TerraformModule(moduleDir);
+        unmatched.setTags(createMockTags(['tf-modules/test-module/v1.0.0']));
+        unmatched.addCommit({ sha: 'def456', message: 'update configuration', files: ['main.tf'] });
+        return unmatched;
+      };
+
+      beforeEach(() => {
+        config.set({ analyzePrTitle: true, semverMode: 'conventional-commits' });
+        module.setTags(createMockTags(['tf-modules/test-module/v1.0.0']));
+        module.addCommit({
+          sha: 'abc123',
+          message: 'feat: add option',
+          files: ['main.tf'],
+        });
+      });
+
+      afterEach(() => {
+        context.resetDefaults();
+      });
+
+      it.each([
+        {
+          name: 'pr-title when the title matches a higher release type than the commits',
+          prTitle: 'feat!: drop provider v3',
+          expected: RELEASE_TYPE_SOURCE.PR_TITLE,
+          releaseType: RELEASE_TYPE.MAJOR,
+        },
+        {
+          name: 'commits when the title only ties the commits',
+          prTitle: 'feat: add another option',
+          expected: RELEASE_TYPE_SOURCE.COMMITS,
+          releaseType: RELEASE_TYPE.MINOR,
+        },
+        {
+          name: 'commits when a commit matches a higher release type than the title',
+          prTitle: 'fix: correct typo',
+          expected: RELEASE_TYPE_SOURCE.COMMITS,
+          releaseType: RELEASE_TYPE.MINOR,
+        },
+        {
+          name: 'commits when the title matches no rule but a commit does',
+          prTitle: 'Update the module',
+          expected: RELEASE_TYPE_SOURCE.COMMITS,
+          releaseType: RELEASE_TYPE.MINOR,
+        },
+      ])('should return $name', ({ prTitle, expected, releaseType }) => {
+        context.set({ prTitle });
+
+        expect(module.getReleaseTypeSource()).toBe(expected);
+        expect(module.getReleaseType()).toBe(releaseType);
+      });
+
+      it('should return pr-title when the title matches and no commit does', () => {
+        const unmatched = createUnmatchedModule();
+        context.set({ prTitle: 'fix: correct typo' });
+
+        expect(unmatched.getReleaseTypeSource()).toBe(RELEASE_TYPE_SOURCE.PR_TITLE);
+        expect(unmatched.getReleaseType()).toBe(RELEASE_TYPE.PATCH);
+      });
+
+      it('should return default-level when neither the title nor any commit matches', () => {
+        const unmatched = createUnmatchedModule();
+        config.set({ defaultSemverLevel: 'minor' });
+        context.set({ prTitle: 'Update the module' });
+
+        expect(unmatched.getReleaseTypeSource()).toBe(RELEASE_TYPE_SOURCE.DEFAULT_LEVEL);
+        expect(unmatched.getReleaseType()).toBe(RELEASE_TYPE.MINOR);
+      });
+
+      it('should ignore the title when analyzePrTitle is disabled', () => {
+        config.set({ analyzePrTitle: false });
+        context.set({ prTitle: 'feat!: drop provider v3' });
+
+        expect(module.getReleaseTypeSource()).toBe(RELEASE_TYPE_SOURCE.COMMITS);
+        expect(createUnmatchedModule().getReleaseTypeSource()).toBe(RELEASE_TYPE_SOURCE.DEFAULT_LEVEL);
+      });
+
+      it('should return null for an initial release, which always takes the default first tag', () => {
+        const initial = new TerraformModule(moduleDir);
+        initial.addCommit({ sha: 'def456', message: 'feat: add option', files: ['main.tf'] });
+        context.set({ prTitle: 'feat!: drop provider v3' });
+
+        expect(initial.getReleaseTypeSource()).toBeNull();
+      });
+
+      it('should return null for a module the pull request did not change', () => {
+        const untouched = new TerraformModule(moduleDir);
+        untouched.setTags(createMockTags(['tf-modules/test-module/v1.0.0']));
+        context.set({ prTitle: 'feat!: drop provider v3' });
+
+        expect(untouched.getReleaseTypeSource()).toBeNull();
+      });
+
+      it.each([
+        {
+          name: 'pr-title when the title contains a keyword of a higher level',
+          prTitle: 'BREAKING CHANGE: drop provider v3',
+          expected: RELEASE_TYPE_SOURCE.PR_TITLE,
+          releaseType: RELEASE_TYPE.MAJOR,
+        },
+        {
+          name: 'commits when the title contains no keyword but a commit does',
+          prTitle: 'Update the module',
+          expected: RELEASE_TYPE_SOURCE.COMMITS,
+          releaseType: RELEASE_TYPE.MINOR,
+        },
+      ])('should return $name in keywords mode', ({ prTitle, expected, releaseType }) => {
+        config.set({ semverMode: 'keywords' });
+        context.set({ prTitle });
+
+        expect(module.getReleaseTypeSource()).toBe(expected);
+        expect(module.getReleaseType()).toBe(releaseType);
       });
     });
 

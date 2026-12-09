@@ -1,12 +1,13 @@
 import { relative } from 'node:path';
-import { computeReleaseType } from '@/commit-analyzer';
+import { computeReleaseType, higherPriorityReleaseType } from '@/commit-analyzer';
 import { config } from '@/config';
 import { context } from '@/context';
-import type { CommitDetails, GitHubRelease, GitHubTag, ReleaseReason, ReleaseType } from '@/types';
+import type { CommitDetails, GitHubRelease, GitHubTag, ReleaseReason, ReleaseType, ReleaseTypeSource } from '@/types';
 import {
   MODULE_TAG_REGEX,
   RELEASE_REASON,
   RELEASE_TYPE,
+  RELEASE_TYPE_SOURCE,
   VALID_TAG_DIRECTORY_SEPARATORS,
   VERSION_TAG_REGEX,
 } from '@/utils/constants';
@@ -418,6 +419,40 @@ export class TerraformModule {
 
     // Otherwise, return null
     return null;
+  }
+
+  /**
+   * Reports what decided this module's release type.
+   *
+   * - `pr-title`: with `config.analyzePrTitle` enabled, the pull request title matches a higher release
+   *   type than any of the module's commits, or is the only thing that matches.
+   * - `default-level`: nothing matches a rule of the active mode, so `config.defaultSemverLevel` applies.
+   * - `commits`: a commit matches the release type. This is the ordinary case, and it includes a title
+   *   that matches the same type as a commit, since the commits already account for it.
+   *
+   * The release plan footnotes the first two, which are the ones a reader cannot infer from the
+   * module's own commits.
+   *
+   * @returns {ReleaseTypeSource | null} The source of the release type, or null when the pull request did
+   *   not change the module or the module is an initial release, which always takes the default first tag.
+   */
+  public getReleaseTypeSource(): ReleaseTypeSource | null {
+    if (this.isInitialRelease() || !this.hasDirectChanges()) {
+      return null;
+    }
+
+    const commitReleaseType = computeReleaseType(this.commitMessages);
+    const titleReleaseType = config.analyzePrTitle ? computeReleaseType([context.prTitle]) : null;
+
+    // The title is the source only when it raises the release type above what the commits give
+    if (
+      titleReleaseType !== null &&
+      higherPriorityReleaseType(commitReleaseType, titleReleaseType) !== commitReleaseType
+    ) {
+      return RELEASE_TYPE_SOURCE.PR_TITLE;
+    }
+
+    return commitReleaseType === null ? RELEASE_TYPE_SOURCE.DEFAULT_LEVEL : RELEASE_TYPE_SOURCE.COMMITS;
   }
 
   /**

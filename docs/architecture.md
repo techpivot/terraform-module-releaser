@@ -49,7 +49,8 @@ After parsing, the flow branches on event type:
 
 1. Check wiki status (clone wiki repository, test connectivity)
 2. Post release plan comment — Rich Markdown table showing:
-   - Modules with changes and their next version
+   - Modules with changes and their next version, with a footnote on the versions whose release type did not come from
+     the module's own commits (see [Release Plan Footnotes](#release-plan-footnotes))
    - Modules without changes
    - Tags/releases to be cleaned up (orphaned from deleted modules)
    - Wiki status indicator
@@ -113,6 +114,8 @@ Key behaviors:
 
 - `getReleaseType()` scans commit messages (plus the pull request title when `analyzePrTitle` is enabled) against
   major/minor/patch keywords from config
+- `getReleaseTypeSource()` reports what decided that release type: the module's `commits`, the `pr-title`, or the
+  `default-level`. It is `null` for an initial release, which analyzes nothing
 - `getReleaseTag()` constructs the next tag using the configured separator and version prefix
 - Tag association normalizes all separators (`-`, `_`, `/`, `.`) to a common character before comparison
 - Tags and releases are stored sorted by SemVer (not lexicographically)
@@ -210,6 +213,36 @@ Unicode lookalikes:
 - `-` → `‒` (U+2012, FIGURE DASH)
 
 These substitutions are defined in `WIKI_TITLE_REPLACEMENTS` in `src/utils/constants.ts`.
+
+### Release Plan Footnotes
+
+The release plan comment footnotes a version only when its release type did **not** come from the module's own commits.
+There are exactly two such cases:
+
+- **Set by the pull request title** — `analyze-pr-title` is enabled and the title matches a higher release type than any
+  of the module's commits (or is the only thing that matches).
+- **Default level used** — nothing matches a rule of the active `semver-mode`, so `default-semver-level` applies. This
+  one is shown whether or not `analyze-pr-title` is enabled, and its wording names the active mode.
+
+A single comment shows at most one of them: once the title matches a rule, no module falls back to the default.
+
+Everything else gets no note: a release type that comes from a commit (including a title that only ties a commit, or a
+title that matches nothing while a commit does), and an initial release, which always takes `default-first-tag`.
+
+This is a deliberate middle ground, chosen after trying the alternatives against rendered comments:
+
+- **A note for every case** (title set it, commit outranked the title, title ignored, nothing matched) was accurate but
+  too much text. Two of those four only restate the normal behavior, where the commits decide.
+- **A closing line or a collapsed section listing the configuration** duplicated the action log, which already prints
+  every input, and would need a row per input kept in sync.
+- **A label in the Release Details column** added a line to every row and does not belong there: that column says why a
+  module is released, while the note is about how its version was chosen.
+- **No notes at all** left the one confusing case unexplained: a module whose own commits are a patch getting a major
+  release because of the title.
+
+So the rule for changes here is: add a note only for a release type a reader cannot infer from the module's commits,
+keep it to one short sentence, and keep the mark on the version. The source is computed by
+`TerraformModule.getReleaseTypeSource()`; the notes are rendered in `addReleasePlanComment()` in `src/pull-request.ts`.
 
 ## Module Dependency Graph
 
