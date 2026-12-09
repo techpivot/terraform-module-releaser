@@ -1,11 +1,10 @@
 import * as fs from 'node:fs';
 import { config } from '@/config';
-import type { Context } from '@/types';
+import type { Context, PullRequestEventPayload } from '@/types';
 import { endGroup, info, startGroup } from '@actions/core';
 import { Octokit } from '@octokit/core';
 import { paginateRest } from '@octokit/plugin-paginate-rest';
 import { restEndpointMethods } from '@octokit/plugin-rest-endpoint-methods';
-import type { PullRequestEvent } from '@octokit/webhooks-types';
 import { homepage, version } from '../package.json';
 
 // The context object will be initialized lazily
@@ -32,25 +31,59 @@ function getRequiredEnvironmentVar(name: string): string {
 }
 
 /**
- * Additional type guard to check if an object is a valid PullRequestEvent. By definition, we know that
- * because the GITHUB_EVENT_NAME is "pull_request" the payload will be a PullRequestEvent. However,
- * this validates runtime data additionally.
+ * Narrows a value to a non-null object so that its properties can be inspected. `typeof null` is also
+ * `'object'`, which is why the null check cannot be left out.
+ *
+ * @param {unknown} value - The value to check.
+ * @returns {boolean} True when the value is an object other than `null`.
  */
-function isPullRequestEvent(payload: unknown): payload is PullRequestEvent {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/**
+ * Checks an optional payload field: absent or `null` is acceptable, any other value has to pass the check.
+ *
+ * @param {unknown} value - The field value.
+ * @param {(value: unknown) => boolean} hasExpectedType - The check to apply when a value is present.
+ * @returns {boolean} True when the field is absent, `null`, or of the expected type.
+ */
+function isAbsentOr(value: unknown, hasExpectedType: (value: unknown) => boolean): boolean {
+  return value === undefined || value === null || hasExpectedType(value);
+}
+
+/**
+ * Type guard for the `pull_request` event payload.
+ *
+ * `GITHUB_EVENT_NAME` already says the payload is a pull request event, but the file is still runtime
+ * data. This checks every field the action reads, and only those, so a payload that passes can be used
+ * without casts and a payload that fails is rejected before any part of it is used.
+ *
+ * @param {unknown} payload - The parsed contents of the file at `GITHUB_EVENT_PATH`.
+ * @returns {boolean} True when the payload has the shape of {@link PullRequestEventPayload}.
+ */
+function isPullRequestEventPayload(payload: unknown): payload is PullRequestEventPayload {
+  if (!isRecord(payload)) {
+    return false;
+  }
+
+  const { action, pull_request: pullRequest, repository } = payload;
+  if (!isRecord(pullRequest) || !isRecord(repository)) {
+    return false;
+  }
+
+  const { number: prNumber, title, body, base, merged, merge_commit_sha: mergeCommitSha } = pullRequest;
+
   return (
-    typeof payload === 'object' &&
-    payload !== null &&
-    'pull_request' in payload &&
-    typeof (payload as PullRequestEvent).pull_request === 'object' &&
-    typeof (payload as PullRequestEvent).pull_request.number === 'number' &&
-    typeof (payload as PullRequestEvent).pull_request.title === 'string' &&
-    ((payload as PullRequestEvent).pull_request.body === null ||
-      typeof (payload as PullRequestEvent).pull_request.body === 'string') &&
-    typeof (payload as PullRequestEvent).pull_request.base === 'object' &&
-    typeof (payload as PullRequestEvent).pull_request.base.ref === 'string' &&
-    'repository' in payload &&
-    typeof (payload as PullRequestEvent).repository === 'object' &&
-    typeof (payload as PullRequestEvent).repository.full_name === 'string'
+    typeof action === 'string' &&
+    typeof prNumber === 'number' &&
+    typeof title === 'string' &&
+    (body === null || typeof body === 'string') &&
+    isRecord(base) &&
+    typeof base.ref === 'string' &&
+    isAbsentOr(merged, (value) => typeof value === 'boolean') &&
+    isAbsentOr(mergeCommitSha, (value) => typeof value === 'string') &&
+    typeof repository.full_name === 'string'
   );
 }
 
@@ -113,10 +146,10 @@ function initializeContext(): Context {
       throw new Error(`Specified GITHUB_EVENT_PATH ${eventPath} does not exist`);
     }
 
-    const payload: PullRequestEvent = JSON.parse(fs.readFileSync(eventPath, { encoding: 'utf8' }));
+    const payload: unknown = JSON.parse(fs.readFileSync(eventPath, { encoding: 'utf8' }));
 
-    // Good, we know we have a valid pull_request payload. Let's cast this as our interface
-    if (isPullRequestEvent(payload) === false) {
+    // The event name says this is a pull request event. Verify the fields that are read before using them.
+    if (!isPullRequestEventPayload(payload)) {
       throw new Error('Event payload did not match expected pull_request event payload');
     }
 

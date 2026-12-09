@@ -67,10 +67,51 @@ describe('context', () => {
       expect(() => getContext()).toThrow('Specified GITHUB_EVENT_PATH /path/to/nonexistent/event.json does not exist');
     });
 
-    it('should throw error when payload is invalid', () => {
-      mockExistsSync.mockReturnValue(true);
-      mockReadFileSync.mockReturnValue('{"invalid": "payload"}');
-      expect(() => getContext()).toThrow('Event payload did not match expected pull_request event payload');
+    describe('payload shape', () => {
+      const valid = createPullRequestMock();
+      const withPullRequest = (overrides: Record<string, unknown>) => ({
+        ...valid,
+        pull_request: { ...valid.pull_request, ...overrides },
+      });
+
+      // JSON.stringify() drops properties whose value is undefined, which is how a field is made absent here.
+      it.each([
+        { reason: 'is not an object', payload: 'pull_request' },
+        { reason: 'is null', payload: null },
+        { reason: 'has none of the expected fields', payload: { invalid: 'payload' } },
+        { reason: 'has no action', payload: { ...valid, action: undefined } },
+        { reason: 'has an action that is not a string', payload: { ...valid, action: 1 } },
+        { reason: 'has no pull_request', payload: { ...valid, pull_request: undefined } },
+        { reason: 'has a null pull_request', payload: { ...valid, pull_request: null } },
+        { reason: 'has a pull request number that is not a number', payload: withPullRequest({ number: '123' }) },
+        { reason: 'has a title that is not a string', payload: withPullRequest({ title: null }) },
+        { reason: 'has a body that is neither a string nor null', payload: withPullRequest({ body: 5 }) },
+        { reason: 'has no base', payload: withPullRequest({ base: undefined }) },
+        { reason: 'has a null base', payload: withPullRequest({ base: null }) },
+        { reason: 'has a base without a ref', payload: withPullRequest({ base: {} }) },
+        { reason: 'has a merged flag that is not a boolean', payload: withPullRequest({ merged: 'true' }) },
+        { reason: 'has a merge commit sha that is not a string', payload: withPullRequest({ merge_commit_sha: 123 }) },
+        { reason: 'has no repository', payload: { ...valid, repository: undefined } },
+        { reason: 'has a null repository', payload: { ...valid, repository: null } },
+        { reason: 'has a repository without a full name', payload: { ...valid, repository: {} } },
+      ])('should throw when the payload $reason', ({ payload }) => {
+        mockReadFileSync.mockReturnValue(JSON.stringify(payload));
+
+        expect(() => getContext()).toThrow(
+          new Error('Event payload did not match expected pull_request event payload'),
+        );
+      });
+
+      it.each([
+        { reason: 'has no merged flag', overrides: { merged: undefined } },
+        { reason: 'has a null merged flag', overrides: { merged: null } },
+        { reason: 'has no merge commit sha', overrides: { merge_commit_sha: undefined } },
+        { reason: 'has a null merge commit sha', overrides: { merge_commit_sha: null } },
+      ])('should accept a payload that $reason', ({ overrides }) => {
+        mockReadFileSync.mockReturnValue(JSON.stringify(withPullRequest(overrides)));
+
+        expect(() => getContext()).not.toThrow();
+      });
     });
   });
 
@@ -147,18 +188,6 @@ describe('context', () => {
       expect(getContext().baseRef).toBe('release/1.x');
     });
 
-    it('should throw when the payload has no base ref', () => {
-      mockReadFileSync.mockReturnValue(
-        JSON.stringify({
-          action: 'opened',
-          pull_request: { number: 1, title: 'T', body: 'B', merged: false },
-          repository: { full_name: 'techpivot/terraform-module-releaser' },
-        }),
-      );
-
-      expect(() => getContext()).toThrow('Event payload did not match expected pull_request event payload');
-    });
-
     it('should initialize as merge event', () => {
       mockReadFileSync.mockImplementation(() => {
         return JSON.stringify(
@@ -171,6 +200,36 @@ describe('context', () => {
         );
       });
       expect(getContext().isPrMergeEvent).toBe(true);
+    });
+
+    it.each([
+      { reason: 'is false', merged: false },
+      { reason: 'is null', merged: null },
+      { reason: 'is absent', merged: undefined },
+    ])('should not be a merge event when a pull request is closed and merged $reason', ({ merged }) => {
+      const payload = createPullRequestMock({ action: 'closed' });
+      mockReadFileSync.mockReturnValue(
+        JSON.stringify({ ...payload, pull_request: { ...payload.pull_request, merged } }),
+      );
+
+      expect(getContext().isPrMergeEvent).toBe(false);
+    });
+
+    it('should not be a merge event when a merged pull request is not being closed', () => {
+      mockReadFileSync.mockReturnValue(
+        JSON.stringify(createPullRequestMock({ action: 'edited', pull_request: { merged: true } })),
+      );
+
+      expect(getContext().isPrMergeEvent).toBe(false);
+    });
+
+    it('should expose a null merge commit sha when the payload omits it', () => {
+      const payload = createPullRequestMock();
+      mockReadFileSync.mockReturnValue(
+        JSON.stringify({ ...payload, pull_request: { ...payload.pull_request, merge_commit_sha: undefined } }),
+      );
+
+      expect(getContext().mergeCommitSha).toBeNull();
     });
 
     it('should initialize with trimmed pull request title', () => {
