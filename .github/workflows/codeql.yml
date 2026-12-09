@@ -12,7 +12,7 @@ on:
 
 jobs:
   analyze:
-    name: Analyze
+    name: Analyze (${{ matrix.language }})
     runs-on: ubuntu-latest
     permissions:
       # required for all workflows
@@ -49,6 +49,9 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           source-root: ${{ matrix.source-root }}
+          # Security queries plus the maintainability and reliability queries, so this workflow is the only
+          # CodeQL scan the repository needs. Results appear under Security > Code scanning.
+          queries: security-and-quality
 
       - name: Autobuild
         id: autobuild

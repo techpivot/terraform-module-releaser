@@ -1,0 +1,6 @@
+# actionlint does not yet know the `code-quality` permission scope that actions/upload-code-coverage needs
+# (rhysd/actionlint#720). Remove this file once a release recognizes it.
+paths:
+  .github/workflows/test.yml:
+    ignore:
+      - 'unknown permission scope "code-quality"'

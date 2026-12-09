@@ -10,7 +10,7 @@ export default defineConfig({
     },
     coverage: {
       provider: 'v8',
-      reporter: ['json-summary', 'text', 'lcov'],
+      reporter: ['json-summary', 'text', 'lcov', 'cobertura'],
       include: ['src'],
       exclude: ['__tests__', '__mocks__', 'src/types'],
     },

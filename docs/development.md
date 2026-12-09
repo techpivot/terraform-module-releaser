@@ -14,8 +14,8 @@ The repository includes a pre-configured devcontainer with:
 - **Named volumes**: `node_modules` and the npm cache (`~/.npm`) persist across container rebuilds, so
   `npm ci --prefer-offline` rebuilds fast without re-downloading packages
 - **Post-create script**: Sets Git safe directory, fixes volume ownership, runs `npm ci`
-- **Visual Studio Code extensions**: Biome, Prettier, GitHub Actions, Markdown tools, GitHub PR extension
-- **Formatting config**: Biome as default formatter for TS/JS/JSON; Prettier for markdown/YAML
+- **Visual Studio Code extensions**: Biome, GitHub Actions, Markdown tools, GitHub PR extension
+- **Formatting config**: Biome as default formatter for TS/JS/JSON, Markdown, and YAML
 - **Environment**: `GITHUB_TOKEN` forwarded from host automatically
 
 ### Manual Setup
@@ -35,8 +35,8 @@ The repository includes a pre-configured devcontainer with:
 4. Run validation:
 
    ```bash
-   npm run fix             # Format everything, then autofix code and prose
-   npm run lint            # All linters (code, types, prose, workflows)
+   npm run fix             # Format everything, then autofix lint findings
+   npm run lint            # All linters (code, types, workflows)
    npm run test            # Full test suite with coverage
    ```
 
@@ -59,22 +59,11 @@ All commits must follow the [Conventional Commits](https://www.conventionalcommi
 
 ### Biome (Linting & Formatting)
 
-- Handles all TS/JS/JSON formatting and linting
+- Handles all formatting and linting for TS/JS/JSON, Markdown, and YAML
 - Config: `biome.json`
-- NOT ESLint or Prettier for TypeScript/JavaScript
+- NOT ESLint or Prettier
 - 120-char line width, 2-space indent, LF endings, single quotes, trailing commas, semicolons
-
-### Prettier (Markdown & YAML only)
-
-- Only used for `.md` and `.yml` files
-- Config: `prettier` key in `package.json`
-- 120-char print width for Markdown, prose wrap enabled
-
-### Textlint (Prose Linting)
-
-- Lints Markdown prose for terminology and style
-- Config: `.github/linters/.textlintrc`
-- Run: `npm run lint:text` (or `npm run lint:text:fix` to autofix)
+- Markdown prose is wrapped at 120 characters (`proseWrap: always`), and code samples inside Markdown are formatted too
 
 ### TypeScript
 
@@ -91,9 +80,9 @@ All commits must follow the [Conventional Commits](https://www.conventionalcommi
 > [vercel/ncc#1336](https://github.com/vercel/ncc/issues/1336) (open, `help wanted`).
 >
 > The trap is that nothing else catches it: `tsc --noEmit` and Vitest's typecheck both invoke the **CLI**, which works
-> fine under 7.x — only the bundler consumes the API. **Always run `npm run package` when changing the TypeScript
-> major.** Dependabot is configured to ignore `typescript` majors (`.github/dependabot.yml`); unfreeze only once the
-> upstream issue closes and `npm run package` succeeds.
+> fine under 7.x — only the bundler consumes the API.
+> **Always run `npm run package` when changing the TypeScript major.** Dependabot is configured to ignore `typescript`
+> majors (`.github/dependabot.yml`); unfreeze only once the upstream issue closes and `npm run package` succeeds.
 
 ## CI/CD Pipeline
 
@@ -101,12 +90,12 @@ All commits must follow the [Conventional Commits](https://www.conventionalcommi
 
 When a PR is opened or updated against `main`, these workflows run:
 
-| Workflow   | File         | Purpose                                                                            |
-| ---------- | ------------ | ---------------------------------------------------------------------------------- |
-| **CI**     | `ci.yml`     | Builds the action (`npm run package`), runs it against the repository (`uses: ./`) |
-| **Test**   | `test.yml`   | Runs Vitest suite (`npm run test`), then SonarQube coverage analysis               |
-| **Lint**   | `lint.yml`   | `npm run format:check` + `npm run lint`, then a CI-only gitleaks secret scan       |
-| **CodeQL** | `codeql.yml` | Security analysis for TypeScript                                                   |
+| Workflow   | File         | Purpose                                                                                                           |
+| ---------- | ------------ | ----------------------------------------------------------------------------------------------------------------- |
+| **CI**     | `ci.yml`     | Builds the action (`npm run package`), runs it against the repository (`uses: ./`)                                |
+| **Test**   | `test.yml`   | Runs Vitest suite (`npm run test`), then SonarQube analysis; a second job uploads coverage to GitHub Code Quality |
+| **Lint**   | `lint.yml`   | `npm run format:check` + `npm run lint`, then a CI-only gitleaks secret scan                                      |
+| **CodeQL** | `codeql.yml` | Security analysis for TypeScript                                                                                  |
 
 ### Release Workflows
 
@@ -148,22 +137,20 @@ directory is only committed during the automated release process.
 Names follow the [ESLint package.json conventions](https://eslint.org/docs/latest/contribute/package-json-conventions):
 `lint*` analyzes, `format*` rewrites, `:fix` applies corrections, `:check` never mutates.
 
-| Script          | Command                                      | Purpose                           |
-| --------------- | -------------------------------------------- | --------------------------------- |
-| `format`        | `biome format --write . && prettier -w ...`  | Rewrite files to match style      |
-| `format:check`  | `biome format . && prettier -c ...`          | Verify formatting, change nothing |
-| `fix`           | `format` + `lint:code:fix` + `lint:text:fix` | Every available autofix           |
-| `lint`          | all `lint:*` below                           | Every linter                      |
-| `lint:code`     | `biome lint .`                               | TS/JS/JSON static analysis        |
-| `lint:code:fix` | `biome lint --write .`                       | Autofix code lint findings        |
-| `lint:types`    | `tsc --noEmit`                               | TypeScript type checking          |
-| `lint:text`     | `textlint -c ... <md>`                       | Markdown prose/terminology        |
-| `lint:text:fix` | `textlint --fix ...`                         | Fix Markdown prose                |
-| `lint:actions`  | `external-linter.mjs actionlint`             | Workflow correctness              |
-| `test`          | `vitest run --coverage`                      | Full test suite with coverage     |
-| `test:watch`    | `vitest`                                     | Watch mode for development        |
-| `package`       | `ncc build src/index.ts -o dist`             | Build distribution bundle         |
-| `coverage`      | `make-coverage-badge --output-path ...`      | Generate coverage badge SVG       |
+| Script          | Command                                 | Purpose                            |
+| --------------- | --------------------------------------- | ---------------------------------- |
+| `format`        | `biome format --write .`                | Rewrite files to match style       |
+| `format:check`  | `biome format .`                        | Verify formatting, change nothing  |
+| `fix`           | `format` + `lint:code:fix`              | Every available autofix            |
+| `lint`          | all `lint:*` below                      | Every linter                       |
+| `lint:code`     | `biome lint .`                          | Static analysis (code, docs, YAML) |
+| `lint:code:fix` | `biome lint --write .`                  | Autofix code lint findings         |
+| `lint:types`    | `tsc --noEmit`                          | TypeScript type checking           |
+| `lint:actions`  | `external-linter.mjs actionlint`        | Workflow correctness               |
+| `test`          | `vitest run --coverage`                 | Full test suite with coverage      |
+| `test:watch`    | `vitest`                                | Watch mode for development         |
+| `package`       | `ncc build src/index.ts -o dist`        | Build distribution bundle          |
+| `coverage`      | `make-coverage-badge --output-path ...` | Generate coverage badge SVG        |
 
 `lint:actions` shells out to actionlint, a Go binary with no first-party npm package. A missing binary is skipped
 locally with an install hint (`brew install actionlint`) so `npm run lint` works straight after `npm ci`; in CI the same

@@ -53,7 +53,7 @@ env vars set by `setupTestInputs()`.
 
 ```typescript
 // In a test:
-import { config } from "@/config";
+import { config } from '@/config';
 config.set({ deleteLegacyTags: false, disableWiki: true });
 // ... run test ...
 config.resetDefaults(); // restore in beforeEach/afterEach
@@ -120,20 +120,20 @@ Factory functions for test fixtures:
 ### Structure
 
 ```typescript
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { config } from "@/config";
-import { context } from "@/context";
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { config } from '@/config';
+import { context } from '@/context';
 
-describe("featureName", () => {
+describe('featureName', () => {
   beforeEach(() => {
     config.resetDefaults();
     context.resetDefaults();
   });
 
-  it("should describe expected behavior clearly", async () => {
+  it('should describe expected behavior clearly', async () => {
     // Arrange
-    config.set({ someOption: "value" });
-    stubOctokitReturnData("repos", "listTags", mockTags);
+    config.set({ someOption: 'value' });
+    stubOctokitReturnData('repos', 'listTags', mockTags);
 
     // Act
     const result = await functionUnderTest();
@@ -155,7 +155,7 @@ describe("featureName", () => {
 
 ```typescript
 const describeWithToken = process.env.GITHUB_TOKEN ? describe : describe.skip;
-describeWithToken("integration tests", () => {
+describeWithToken('integration tests', () => {
   beforeEach(() => {
     context.useRealOctokit();
   });
@@ -190,4 +190,4 @@ V8 coverage is collected on `src/` with these exclusions:
 - `__mocks__/` — Mock files
 - `src/types/` — Type-only files (no runtime code)
 
-Coverage reporters: `json-summary`, `text` (console), `lcov` (HTML + SonarQube).
+Coverage reporters: `json-summary`, `text` (console), `lcov` (HTML + SonarQube), `cobertura` (GitHub Code Quality).
