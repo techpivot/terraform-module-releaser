@@ -246,7 +246,7 @@ keep it to one short sentence, and keep the mark on the version. The source is c
 
 ## Module Dependency Graph
 
-```
+```text
 index.ts
   └── main.ts
         ├── config.ts          (singleton, reads action inputs)

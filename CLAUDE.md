@@ -45,6 +45,8 @@ SonarQube scans every PR (`test.yml`); write to these conventions up front rathe
   `{ per_page: 100, page: 1, ...options }`
 - Validate at the boundary: input parsing rejects bad values (e.g. non-integer number inputs) with the input name in the
   error, instead of letting them flow into config
+- Keep GitHub API calls sequential — `await` inside a loop is deliberate there (GitHub asks clients not to make
+  concurrent requests), so `typescript:S9382` is excluded for the API modules in `sonar-project.properties`
 
 ## Architecture
 

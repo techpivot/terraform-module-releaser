@@ -71,7 +71,7 @@ pre-existing tags, a regression against the pre-self-healing behavior.
 
 So every release commit this action creates carries the marker as its final line:
 
-```
+```text
 <module>/vX.Y.Z
 
 <pull request title>
@@ -135,7 +135,7 @@ platform state. The options considered and rejected:
 Each release this action creates embeds a hidden, **schema-versioned** marker tying it to the producing pull request
 (see `src/utils/markers.ts`):
 
-```
+```html
 <!-- techpivot/terraform-module-releaser:release-pr:1:<owner>/<repo>#<prNumber> -->
 ```
 
@@ -188,7 +188,7 @@ they upgraded.
 
 The **legacy gate** at the top of `createTaggedReleases` handles this by reading only our own markers:
 
-```
+```text
 legacy = (a post-release comment uses LEGACY_PR_RELEASE_COMMENT_MARKER) AND (no release carries our new marker)
 if (legacy) → skip (preserve the old "don't double-release" behavior)
 else        → run the per-module algorithm, stamping the new marker into every release we create

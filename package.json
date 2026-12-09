@@ -43,7 +43,7 @@
     "test:parse-modules": "tsx scripts/parse-modules-test.ts",
     "changelog": "node scripts/changelog.js 10.0.0",
     "coverage": "make-coverage-badge --output-path ./assets/coverage-badge.svg",
-    "terraform-docs-version": "gh api repos/terraform-docs/terraform-docs/releases/latest --jq '.tag_name'",
+    "terraform-docs-version": "node -e \"fetch('https://api.github.com/repos/terraform-docs/terraform-docs/releases/latest').then((r) => r.json()).then((r) => console.log(r.tag_name ?? r.message))\"",
     "update-deps": "npm update --no-fund && npm install --no-fund"
   },
   "dependencies": {

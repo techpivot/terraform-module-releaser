@@ -28,13 +28,13 @@ repo's branching model and mix unrelated module histories together.
 
 A release tag takes the form:
 
-```
+```text
 <module-path><separator><version-prefix><semver>
 ```
 
 Examples with default separator (`/`) and prefix (`v`):
 
-```
+```text
 aws/vpc/v1.0.0
 aws/s3-bucket/v2.3.1
 kms/v0.1.0
@@ -52,8 +52,8 @@ still correctly attributed to their module even if the action's separator settin
 
 The regular expression used is `MODULE_TAG_REGEX`:
 
-```
-/^(.+)([-_/.])(v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/
+```typescript
+export const MODULE_TAG_REGEX = /^(.+)([-_/.])(v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/;
 ```
 
 ## Release Creation Flow (`createTaggedReleases`)
@@ -86,7 +86,7 @@ idempotency/self-heal model. For each module released via Step 3, the action:
    `actions/checkout` action.
 6. **Runs a sequence of Git commands** in the temp dir:
 
-   ```
+   ```bash
    git config --local user.name  "GitHub Actions"
    git config --local user.email "<id>+github-actions[bot]@users.noreply.github.com"
    git add .
@@ -94,6 +94,7 @@ idempotency/self-heal model. For each module released via Step 3, the action:
    git tag <releaseTag>
    git push origin <releaseTag>
    ```
+
 7. **Reads the commit SHA** via `git rev-parse HEAD` immediately after the push (the GitHub API for `createRelease` does
    not return the underlying commit SHA).
 8. **Creates a GitHub Release** via `octokit.rest.repos.createRelease()` using the tag name and a fully rendered
@@ -129,7 +130,7 @@ The action generates wiki usage blocks (customizable via `wiki-usage-template`) 
 
 ```hcl
 module "my_module" {
-  source = "git::https://github.com/<owner>/<repo>.git//<module-path>?ref=<module-path>/v1.2.3"
+  source = "git::https://github.com/<owner>/<repo>.git?ref=<module-path>/v1.2.3"
 }
 ```
 
@@ -137,7 +138,7 @@ Or, when `use-ssh-source-format: true`:
 
 ```hcl
 module "my_module" {
-  source = "git::ssh://git@github.com/<owner>/<repo>.git//<module-path>?ref=<module-path>/v1.2.3"
+  source = "git::ssh://git@github.com/<owner>/<repo>.git?ref=<module-path>/v1.2.3"
 }
 ```
 
@@ -153,12 +154,16 @@ further guarantees immutability even if someone force-pushes a tag.
 When modules are **deleted** from the monorepo, their orphaned tags and releases become stale. If
 `delete-legacy-tags: true` is configured, the action:
 
-1. Calls `TerraformModule.getTagsToDelete(allTags, terraformModules)` — finds tags that match `MODULE_TAG_REGEX` but
-   have no corresponding module directory in the workspace.
-2. Calls `TerraformModule.getReleasesToDelete(allReleases, terraformModules)` — finds releases whose tag names have no
-   corresponding module directory in the workspace.
+1. Calls `TerraformModule.getTagsToDelete(allTags, terraformModules)` — finds every tag that no current module is
+   associated with. A tag that does not match `MODULE_TAG_REGEX` is associated with no module, so it is selected too.
+2. Calls `TerraformModule.getReleasesToDelete(allReleases, terraformModules)` — finds every release whose tag no current
+   module is associated with, by the same rule.
 3. Calls `deleteTags()` (`src/tags.ts`) which issues `DELETE /repos/{owner}/{repo}/git/refs/tags/{tag}` per tag.
 4. Calls `deleteReleases()` (`src/releases.ts`) which issues `DELETE /repos/{owner}/{repo}/releases/{id}` per release.
+
+The selection rule is "not associated with a current module", not "created by this action". It therefore also covers
+tags and releases that something else created, and those of a module that `module-path-ignore` now hides. The README
+warns about both in Getting Started and under the filtering options.
 
 ## Tag Fetching (`getAllTags`)
 
@@ -177,7 +182,7 @@ commitSHA). Tags are not sorted at fetch time — sorting happens in `TerraformM
 
 The bot email is resolved at runtime to handle both GitHub.com and GitHub Enterprise Server:
 
-```
+```text
 <user_id>+github-actions[bot]@users.noreply.github.com
 ```
 

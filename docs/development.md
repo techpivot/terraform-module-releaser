@@ -95,7 +95,17 @@ When a PR is opened or updated against `main`, these workflows run:
 | **CI**     | `ci.yml`     | Builds the action (`npm run package`), runs it against the repository (`uses: ./`)                                |
 | **Test**   | `test.yml`   | Runs Vitest suite (`npm run test`), then SonarQube analysis; a second job uploads coverage to GitHub Code Quality |
 | **Lint**   | `lint.yml`   | `npm run format:check` + `npm run lint`, then a CI-only gitleaks secret scan                                      |
-| **CodeQL** | `codeql.yml` | Security analysis for TypeScript                                                                                  |
+| **CodeQL** | `codeql.yml` | Security and quality analysis (CodeQL) of `src/` and the workflow files                                           |
+
+Three services report on code health, each in its own place:
+
+- **CodeQL** (`codeql.yml`) runs the `security-and-quality` query suite on `src/` and on the workflow files. Results
+  appear under Security → Code scanning.
+- **SonarQube Cloud** (`test.yml`) is the quality gate on every pull request: new issues, duplication, and coverage on
+  new code. Deliberate exceptions are listed, with the reason, in `sonar-project.properties`.
+- **GitHub Code Quality** is kept for its coverage view, which the "Code Coverage" job in `test.yml` feeds. Its own
+  managed CodeQL scan duplicates `codeql.yml`, so it is meant to stay switched off (Settings → Code quality → Configure
+  CodeQL workflow, with no language selected).
 
 ### Release Workflows
 

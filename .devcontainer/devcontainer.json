@@ -14,7 +14,6 @@
     "vscode": {
       "extensions": [
         "bierner.markdown-preview-github-styles",
-        "davidanson.vscode-markdownlint",
         "github.vscode-github-actions",
         "github.vscode-pull-request-github",
         "me-dutour-mathieu.vscode-github-actions",
@@ -50,8 +49,5 @@
   },
   "remoteEnv": {
     "GITHUB_TOKEN": "${localEnv:GITHUB_TOKEN}"
-  },
-  "features": {
-    "ghcr.io/devcontainers/features/github-cli:1.1.2": {}
   }
 }
