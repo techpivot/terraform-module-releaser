@@ -77,11 +77,12 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-cobertura
+          path: coverage
 
       - name: Upload Coverage to GitHub
         id: upload-code-coverage
         uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1.4.4
         with:
-          file: cobertura-coverage.xml
+          file: coverage/cobertura-coverage.xml
           language: TypeScript
           label: code-coverage/vitest
