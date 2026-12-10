@@ -120,8 +120,10 @@ Script names follow the
 [ESLint package.json conventions](https://eslint.org/docs/latest/contribute/package-json-conventions): `lint*` analyzes,
 `format*` rewrites, `:fix` applies corrections, and `:check` never modifies files.
 
-> [!WARNING] Do not check in any build/distribution assets (e.g., outputs from `npm run package`). These are handled
-> automatically during the release process. For development and testing, running `npm run test` is sufficient.
+> [!WARNING]
+>
+> Do not check in any build/distribution assets (e.g., outputs from `npm run package`). These are handled automatically
+> during the release process. For development and testing, running `npm run test` is sufficient.
 
 ## Commit Message Guidelines
 
@@ -146,7 +148,9 @@ Before running tests, you need to set up a GitHub Personal Access Token (PAT):
    export GITHUB_TOKEN=your_personal_access_token_here
    ```
 
-> [!NOTE] If using the devcontainer, the `GITHUB_TOKEN` environment variable is automatically configured from your local
+> [!NOTE]
+>
+> If using the devcontainer, the `GITHUB_TOKEN` environment variable is automatically configured from your local
 > environment.
 
 ### Running Tests

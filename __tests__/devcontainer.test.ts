@@ -12,9 +12,13 @@ import { describe, expect, it } from 'vitest';
  * - Dev world: `.node-version` and the devcontainer image pin the same major as the production runtime (parity
  *   policy), so local tests and CI execute on the line consumers run.
  *
- * It also guards a silent failure mode: the devcontainer image ships Node via nvm with
- * /usr/local/share/nvm/current/bin first on PATH. Re-adding the devcontainers `node` feature installs a second Node
- * that shadows the image's — matching neither the image tag nor .node-version, with no error anywhere.
+ * It also guards two silent failure modes:
+ * - The devcontainer image keeps its Node in /usr/local/bin but puts nvm's /usr/local/share/nvm/current/bin first on
+ *   PATH. Re-adding the devcontainers `node` feature installs a second Node through nvm that shadows the image's —
+ *   matching neither the image tag nor .node-version, with no error anywhere.
+ * - tsconfig `lib` decides which built-ins the compiler believes exist. Left out, the compiler default adds the
+ *   browser typings, so `window` or a stray `name` type-checks and then throws on the runner. An `ESNext` name widens
+ *   with every TypeScript update until it admits built-ins the runtime's V8 does not have.
  */
 
 const readRepoFile = (relativePath: string): string => fs.readFileSync(path.join(process.cwd(), relativePath), 'utf8');
@@ -34,9 +38,14 @@ interface PackageJson {
   devDependencies?: Record<string, string>;
 }
 
+interface TsconfigJson {
+  compilerOptions?: { lib?: string[] };
+}
+
 const actionYml = yaml.load(readRepoFile('action.yml')) as ActionYmlRuns;
 const devcontainer = JSON.parse(readRepoFile('.devcontainer/devcontainer.json')) as DevcontainerJson;
 const packageJson = JSON.parse(readRepoFile('package.json')) as PackageJson;
+const tsconfig = JSON.parse(readRepoFile('tsconfig.json')) as TsconfigJson;
 const nodeVersionFile = readRepoFile('.node-version').trim();
 
 const runtimeMajor = Number(/^node(\d+)$/.exec(actionYml.runs.using)?.[1]);
@@ -62,6 +71,19 @@ describe('node version alignment', () => {
   it('should pin .node-version to the production runtime major as a bare major (parity policy)', () => {
     expect(nodeVersionFile).toMatch(/^\d+$/);
     expect(devMajor).toBe(runtimeMajor);
+  });
+});
+
+describe('tsconfig lib alignment', () => {
+  const lib = tsconfig.compilerOptions?.lib ?? [];
+
+  it('should set lib explicitly, because the compiler default adds browser typings the runner does not have', () => {
+    expect(lib).not.toHaveLength(0);
+  });
+
+  it('should list only dated ECMAScript editions in lib, never browser typings or ESNext names', () => {
+    const undated = lib.filter((entry) => !/^es20\d\d(?:\.\w+)?$/i.test(entry));
+    expect(undated).toEqual([]);
   });
 });
 
