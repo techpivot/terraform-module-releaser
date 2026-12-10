@@ -89,8 +89,9 @@ npx tsc --noEmit; rm src/zz-lib-probe.ts
    mcr.microsoft.com first)
 1. Review `tsconfig.json` against the new runtime's V8. Take `target` from the official `@tsconfig/nodeXX` base (check
    5). For `lib`, use the newest dated `ES20XX` edition the new Node line has in full — never the base's `ESNext.*`
-   entries, which widen with every TypeScript update (`docs/node.md`, "The `lib` setting"). Then change line 3 of check
-   6 to a built-in the new runtime still lacks, and run it
+   entries, which widen with every TypeScript update (`docs/node.md`, "The `lib` setting") — and record that edition for
+   the new major in `LIB_EDITION_BY_RUNTIME_MAJOR` (`__tests__/devcontainer.test.ts`), which the guard test compares
+   `lib` against. Then change line 3 of check 6 to a built-in the new runtime still lacks, and run it
 1. Rebuild and validate: `npm run package && npm run test && npm run format:check && npm run lint` — the guard test
    fails until every reference agrees
 1. Update `docs/node.md` (version map, runtime background, GHES minimums), `README.md` (GHES requirements),

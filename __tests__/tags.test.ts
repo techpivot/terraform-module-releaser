@@ -10,12 +10,7 @@ describe('tags', () => {
 
   describe('getAllTags() - real API queries', () => {
     beforeAll(async () => {
-      // Check if GITHUB_TOKEN is available for real API calls
-      if (!process.env.GITHUB_TOKEN) {
-        throw new Error('GITHUB_TOKEN environment variable must be set for these tests');
-      }
-
-      // Use the context helper to switch to real Octokit
+      // Switches to a real Octokit, which finds a GitHub token itself and throws setup instructions without one
       await context.useRealOctokit();
     });
 

@@ -78,7 +78,8 @@ the test suite executes on the runtime's own line anyway.
    compiler adds by default and without `ESNext` names (see [The `lib` setting](#the-lib-setting))
 1. **`__tests__/devcontainer.test.ts`** — asserts the whole set shares the runtime major (`runs.using` ↔ `engines` ↔
    `@types/node` ↔ `.node-version` ↔ devcontainer image tag), that the devcontainers `node` feature is absent, and that
-   `lib` is explicit and lists only dated editions
+   `lib` is exactly the dated edition recorded for the runtime major — not left out, not `ESNext`, and neither an older
+   nor a newer edition
 1. **Dependabot ignore for `@types/node` majors** (`.github/dependabot.yml`) — the exclusion that keeps parity
    low-maintenance: minor/patch type updates flow automatically; the major only moves with the runtime bump
 
@@ -116,8 +117,10 @@ features that TypeScript 6.0 offers only under `ESNext`; and `WebAssembly` loses
 them only in the DOM typings. Nothing here uses any of them.
 
 The compiler's own error messages suggest undoing this: `include 'dom'` for a browser global, `'esnext' or later` for a
-newer built-in. Do neither — the guard test fails on both. Checked in December 2026 with TypeScript 6.0.3 on Node
-24.22.1; the [node-versioning skill](../.claude/skills/node-versioning/SKILL.md) has the probe that re-checks it.
+newer built-in. Do neither — the guard test fails on both. It also fails on any other dated edition: an older one would
+reject built-ins the runner has, and a newer one would accept built-ins it lacks. Checked in December 2026 with
+TypeScript 6.0.3 on Node 24.22.1; the [node-versioning skill](../.claude/skills/node-versioning/SKILL.md) has the probe
+that re-checks it.
 
 ## Development environment
 

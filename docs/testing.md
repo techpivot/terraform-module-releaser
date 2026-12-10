@@ -17,7 +17,52 @@ npm run test            # Full suite with coverage report
 npm run test:watch      # Watch mode for development (re-runs on file changes)
 ```
 
-Some tests require the `GITHUB_TOKEN` environment variable for real API calls. Tests without it skip gracefully.
+Four suites call the real GitHub API and need a token. `npm run test` finds one by itself wherever you are already
+logged in — see [GitHub token](#github-token). Without a token those suites fail; they are never skipped.
+
+## GitHub token
+
+`tags.test.ts`, `releases.test.ts`, `pull-request.test.ts`, and `utils/github.test.ts` each contain tests that call the
+real GitHub API. They only read public data of this repository, so any valid token works and it needs no scopes.
+
+A missing token is a failure, not a skip: a skipped test reports green without having run. To keep that from getting in
+anyone's way, `requireGitHubToken()` in `__tests__/helpers/github-token.ts` looks in every place a developer is likely
+to be logged in already, and uses the first token it finds:
+
+| Order | Source              | Where it comes from                                                           |
+| ----- | ------------------- | ----------------------------------------------------------------------------- |
+| 1     | `GITHUB_TOKEN`      | CI (`test.yml` passes the workflow token), or a token exported in your shell  |
+| 2     | `GH_TOKEN`          | The GitHub CLI's own variable                                                 |
+| 3     | `GITHUB_TOKEN_FILE` | The path of a file that contains the token — how the devcontainer receives it |
+| 4     | `gh auth token`     | The GitHub CLI login on this machine (`gh auth login`), for github.com        |
+
+An empty value counts as absent. When no source has a token, the suites fail in `beforeAll` with a message that lists
+these options. The token is never printed, and no error message contains it.
+
+### In the devcontainer
+
+The container has no GitHub CLI and no login of its own, so it borrows the host's. Two lines in
+`.devcontainer/devcontainer.json` do it:
+
+- `initializeCommand` runs **on the host** each time the container starts or an editor connects to it. It writes the
+  output of `gh auth token` to `.devcontainer/.github-token`, a file that is git-ignored and readable only by its owner.
+  With no `gh` or no login the file ends up empty, which counts as no token, and the command can never stop the
+  container from starting
+- `containerEnv` sets `GITHUB_TOKEN_FILE` to that file's path inside the container, which is source 3 above
+
+So: run `gh auth login` once on the host, then reopen the container. "Host" means wherever the repository folder lives —
+with the repository inside WSL, that is WSL, not Windows. On Windows without WSL the command does nothing; set
+`GITHUB_TOKEN` there instead.
+
+A `GITHUB_TOKEN` set on the host is forwarded as well (`remoteEnv`) and takes precedence, but only when the editor can
+see it. VS Code reads the environment of a fresh login shell, so the variable has to come from a login profile (for
+bash: `~/.bash_profile`, or `~/.profile` when that file does not exist). An `export` typed into one terminal does not
+reach the container.
+
+The file holds your GitHub CLI login with all of its scopes, and anything that runs in the container can read it. To
+give the container less, set `GITHUB_TOKEN` to a token that has no scopes: it is used first.
+
+`__tests__/devcontainer.test.ts` guards this wiring and runs the command against a stand-in `gh`.
 
 ## Test Setup (`__tests__/_setup.ts`)
 
@@ -65,7 +110,8 @@ Proxy-based mock context with helper methods:
 
 - **`.set({...})`** — Override specific context values
 - **`.resetDefaults()`** — Restore defaults
-- **`.useRealOctokit()`** — Switch to real authenticated Octokit client (requires `GITHUB_TOKEN`)
+- **`.useRealOctokit()`** — Switch to real authenticated Octokit client; it finds a token itself and throws setup
+  instructions without one (see [GitHub token](#github-token))
 - **`.useMockOctokit()`** — Switch back to mock Octokit (default)
 
 Default context provides: mock repository info (`techpivot/terraform-module-releaser`), PR number 1, workspace
@@ -95,7 +141,8 @@ Sophisticated Octokit mock system:
 - **`MockStore`** — Internal store for mock return values and implementations
 - **`stubOctokitReturnData(path, method, data)`** — Set mock return value for a specific API call
 - **`stubOctokitImplementation(path, method, fn)`** — Set mock implementation for complex scenarios
-- **`createRealOctokit()`** — Creates real authenticated Octokit (for integration tests)
+- **`createRealOctokit()`** — Creates real authenticated Octokit for the real-API tests, with the token from
+  `requireGitHubToken()`
 
 ```typescript
 // Mock a specific API call:
@@ -106,6 +153,13 @@ stubOctokitImplementation('repos', 'listTags', async (params) => {
   return { data: [...], status: 200 };
 });
 ```
+
+### `github-token.ts`
+
+Finds a token for the real-API tests (lookup order: [GitHub token](#github-token)):
+
+- **`requireGitHubToken()`** — Returns a token, or throws an error that says how to get one
+- **`resolveGitHubToken()`** — The lookup itself; returns the token and the source it came from, or `undefined`
 
 ### `terraform-module.ts`
 
@@ -151,13 +205,17 @@ describe('featureName', () => {
 3. **Minimal mocking** — Only mock what's necessary; let real code run where possible
 4. **Isolated tests** — Each test should be independent; no shared mutable state between tests
 5. **Use factories** — Prefer `createMockTerraformModule()` over manual object construction
-6. **Integration tests** — Gate behind `GITHUB_TOKEN` check:
+6. **Real-API tests** — Switch to the real client in `beforeAll` and back in `afterAll`. Do not check for a token and do
+   not skip: `useRealOctokit()` finds one or throws (see [GitHub token](#github-token)):
 
 ```typescript
-const describeWithToken = process.env.GITHUB_TOKEN ? describe : describe.skip;
-describeWithToken('integration tests', () => {
-  beforeEach(() => {
-    context.useRealOctokit();
+describe('getAllTags() - real API queries', () => {
+  beforeAll(async () => {
+    await context.useRealOctokit();
+  });
+
+  afterAll(() => {
+    context.useMockOctokit();
   });
   // ...
 });
