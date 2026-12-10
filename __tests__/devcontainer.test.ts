@@ -139,8 +139,14 @@ describe('devcontainer GitHub token hand-off', () => {
   const initializeCommand = devcontainer.initializeCommand ?? '';
 
   it('should keep the hand-off file out of Git', () => {
-    // `git check-ignore` exits 1 for a path that is not ignored, or that is already tracked.
-    expect(() => execFileSync('git', ['check-ignore', '--quiet', HANDOFF_FILE], { stdio: 'ignore' })).not.toThrow();
+    // Read from .gitignore instead of asking `git check-ignore`, so the suite needs neither git nor a clone.
+    const rules = readRepoFile('.gitignore')
+      .split('\n')
+      .map((line) => line.trim());
+
+    expect(rules).toContain(HANDOFF_FILE);
+    // The last matching rule wins in .gitignore, so a "!" rule for this folder or file would bring the file back.
+    expect(rules.filter((rule) => rule.startsWith('!') && /devcontainer|github-token/.test(rule))).toEqual([]);
   });
 
   it('should end initializeCommand in "|| exit 0", so a host where it fails still starts the container', () => {
