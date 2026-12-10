@@ -73,8 +73,10 @@ All commits must follow the [Conventional Commits](https://www.conventionalcommi
 - Path aliases configured in `tsconfig.json` and `vitest.config.ts`
 - Type-check only: `npm run lint:types` (uses `--noEmit`)
 
-> [!IMPORTANT] **TypeScript is frozen on 6.x.** TypeScript 7 ships no stable programmatic API — its main entry resolves
-> to `lib/version.cjs`, which exports only `{version, versionMajorMinor}`, and the compiler API moved behind
+> [!IMPORTANT]
+>
+> **TypeScript is frozen on 6.x.** TypeScript 7 ships no stable programmatic API — its main entry resolves to
+> `lib/version.cjs`, which exports only `{version, versionMajorMinor}`, and the compiler API moved behind
 > `./unstable/*`. [`@vercel/ncc`](https://github.com/vercel/ncc) bundles `ts-loader`, which calls `ts.sys.fileExists`,
 > so `npm run package` fails with `Cannot read properties of undefined (reading 'fileExists')`. Tracked upstream as
 > [vercel/ncc#1336](https://github.com/vercel/ncc/issues/1336) (open, `help wanted`).
@@ -83,6 +85,24 @@ All commits must follow the [Conventional Commits](https://www.conventionalcommi
 > fine under 7.x — only the bundler consumes the API.
 > **Always run `npm run package` when changing the TypeScript major.** Dependabot is configured to ignore `typescript`
 > majors (`.github/dependabot.yml`); unfreeze only once the upstream issue closes and `npm run package` succeeds.
+>
+> Last re-tested in December 2026 with `@vercel/ncc` 0.45.0: `typescript` 7.0.2 and 7.1.0-beta both pass
+> `npm run lint:types` and both fail `npm run package` with the error above. To re-test a candidate, run
+> `npm install --no-save typescript@<version> && npm run package`, then `git checkout -- dist && npm ci` to restore.
+
+### Dependencies Held Back on Purpose
+
+`npm outdated` is expected to list these. Anything else it lists is free to update.
+
+| Package          | Held at                              | Why                                                                               | Moves when                                                   |
+| ---------------- | ------------------------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `typescript`     | 6.x                                  | `npm run package` fails on 7.x (see above)                                        | vercel/ncc#1336 closes and the bundle builds                 |
+| `@types/node`    | The Actions runtime major (24)       | It is the compile-time guard for what the runner can execute ([node.md](node.md)) | GitHub ships a new action runtime — a breaking major release |
+| `@octokit/types` | The major `@octokit/core` depends on | Only the test helper imports it, so a newer major gains nothing on its own        | `npm view @octokit/core dependencies` shows the newer major  |
+
+Dependabot ignores the `typescript` and `@types/node` majors (`.github/dependabot.yml`). It still proposes
+`@octokit/types` by itself; leave that pull request open until Octokit's own packages have moved. Ahead of them, npm
+nests a private copy of the older major under each one — six extra copies and 35 MB when 19.0.0 came out.
 
 ## CI/CD Pipeline
 
@@ -139,7 +159,8 @@ directory is only committed during the automated release process.
 ### Action Runtime
 
 - `action.yml` specifies `node24` as the runtime
-- The action runs on GitHub Actions runners (Ubuntu) with Node.js 24+
+- The action runs on GitHub Actions runners (Ubuntu), on the Node.js 24 build the runner bundles — not on whatever Node
+  the job installs
 - Entry point: `dist/index.js`
 
 ## Key Scripts
