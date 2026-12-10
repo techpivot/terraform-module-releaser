@@ -659,9 +659,10 @@ uses the first one found:
 2. The `.config/` subdirectory of the module directory
 3. Each parent directory and its `.config/` subdirectory, up to the workspace root
 
-Your settings (`content`, `sections`, `settings`, …) are kept, with three exceptions: `formatter` is always set to
-`markdown table`, and `output.file` and `output.mode` are overridden so the output routes into the wiki. Other `output`
-keys, such as `template`, are preserved. Without a config file, terraform-docs defaults apply.
+Your settings (`content`, `sections`, `settings`, …) are kept, with four exceptions: `formatter` is always set to
+`markdown table`, `output.file` and `output.mode` are overridden so the output routes into the wiki, and `recursive` is
+disabled because each module is documented on its own. Other `output` keys, such as `template`, are preserved. Without a
+config file, terraform-docs defaults apply.
 
 ### Terraform Docs Installation
 

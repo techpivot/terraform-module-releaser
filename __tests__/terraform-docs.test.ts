@@ -448,6 +448,18 @@ describe('terraform-docs', async () => {
       expect(info).toHaveBeenCalledWith(expect.stringContaining('"file":""'));
     });
 
+    it('should disable user recursive setting', async () => {
+      const userYaml = 'formatter: markdown table\nrecursive:\n  enabled: true\n  path: modules\n';
+      fsExistsSyncMock.mockImplementation((path) => path === join('/workspace/modules/vpc', '.terraform-docs.yml'));
+      mockReadFile.mockResolvedValue(userYaml);
+
+      await generateTerraformDocs(mockModule);
+
+      const writtenConfig = mockWriteFile.mock.calls[0][1] as string;
+      expect(writtenConfig).toContain('recursive:\n  enabled: false\n');
+      expect(writtenConfig).not.toContain('path: modules');
+    });
+
     it('should preserve user content template', async () => {
       const userYaml = [
         'formatter: markdown table',
