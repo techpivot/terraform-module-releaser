@@ -165,13 +165,24 @@ describe('devcontainer GitHub token hand-off', () => {
     let workspace: string;
     let handoffFile: string;
 
+    /** Finds a program on the real PATH. */
+    const findOnPath = (program: string): string => {
+      const directories = (process.env.PATH ?? '').split(path.delimiter);
+      const found = directories.map((directory) => path.join(directory, program)).find((file) => fs.existsSync(file));
+      if (!found) {
+        throw new Error(`${program} is not on PATH`);
+      }
+      return found;
+    };
+
     /**
      * Runs the command from devcontainer.json the way the Dev Containers tooling runs it on Linux and macOS: through
-     * `/bin/sh -c`, in the workspace folder. Its only PATH entry is a directory that holds a stand-in `gh` when a
-     * script is given, so the tests do not depend on this machine's GitHub CLI or login.
+     * `/bin/sh -c`, in the workspace folder. Its only PATH entry is a directory that holds `rm`, plus a stand-in `gh`
+     * when a script is given, so the tests do not depend on this machine's GitHub CLI or login.
      */
     const runInitializeCommand = (ghScript?: string): string => {
       const bin = fs.mkdtempSync(path.join(workspace, 'bin-'));
+      fs.symlinkSync(findOnPath('rm'), path.join(bin, 'rm'));
       if (ghScript !== undefined) {
         fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\n${ghScript}\n`, { mode: 0o755 });
       }
@@ -199,6 +210,17 @@ describe('devcontainer GitHub token hand-off', () => {
       expect(fs.readFileSync(handoffFile, 'utf8')).toBe(`${FAKE_TOKEN}\n`);
       expect(fs.statSync(handoffFile).mode & 0o777).toBe(0o600);
       expect(output).toBe('');
+    });
+
+    it('should make an older hand-off file with looser permissions owner-only again', () => {
+      // umask only applies to a file that is being created, so the command has to replace the file, not reuse it.
+      fs.writeFileSync(handoffFile, 'left-by-an-earlier-run\n');
+      fs.chmodSync(handoffFile, 0o644);
+
+      runInitializeCommand(PRINT_TOKEN);
+
+      expect(fs.readFileSync(handoffFile, 'utf8')).toBe(`${FAKE_TOKEN}\n`);
+      expect(fs.statSync(handoffFile).mode & 0o777).toBe(0o600);
     });
 
     it.each([

@@ -6,7 +6,7 @@
     "source=${localWorkspaceFolderBasename}-node_modules,target=${containerWorkspaceFolder}/node_modules,type=volume",
     "source=${localWorkspaceFolderBasename}-npm-cache,target=/home/node/.npm,type=volume"
   ],
-  "initializeCommand": "(umask 077 && gh auth token --hostname github.com > .devcontainer/.github-token) || exit 0",
+  "initializeCommand": "(umask 077 && rm -f .devcontainer/.github-token && gh auth token --hostname github.com > .devcontainer/.github-token) || exit 0",
   "postCreateCommand": "./.devcontainer/postCreateCommand.bash",
   "customizations": {
     "codespaces": {
