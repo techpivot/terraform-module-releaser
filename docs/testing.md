@@ -96,9 +96,12 @@ Proxy-based mock config singleton with two helper methods:
 The mock loads real defaults by calling `createConfigFromInputs()` from `src/utils/metadata.ts`, which reads `INPUT_*`
 env vars set by `setupTestInputs()`.
 
+Tests import it from `@/mocks/config` (and the context mock from `@/mocks/context`). `@/config` resolves to the same
+object while tests run, but only the mock's type has `set()` and `resetDefaults()`.
+
 ```typescript
 // In a test:
-import { config } from '@/config';
+import { config } from '@/mocks/config';
 config.set({ deleteLegacyTags: false, disableWiki: true });
 // ... run test ...
 config.resetDefaults(); // restore in beforeEach/afterEach
@@ -139,19 +142,24 @@ and `__tests__/utils/metadata.test.ts` in the same change.
 Sophisticated Octokit mock system:
 
 - **`MockStore`** — Internal store for mock return values and implementations
-- **`stubOctokitReturnData(path, method, data)`** — Set mock return value for a specific API call
-- **`stubOctokitImplementation(path, method, fn)`** — Set mock implementation for complex scenarios
+- **`stubOctokitReturnData(endpoint, response)`** — Set the mock response of one endpoint, named `'namespace.method'`
+  (for example `'repos.listTags'`). `response` is the response object and is merged over the endpoint's default, so
+  `{ data: ... }` is usually all it needs
+- **`stubOctokitImplementation(endpoint, fn)`** — Replace an endpoint with a function that receives the request
+  parameters and returns the response object, for responses that depend on the request
 - **`createRealOctokit()`** — Creates real authenticated Octokit for the real-API tests, with the token from
   `requireGitHubToken()`
 
 ```typescript
 // Mock a specific API call:
-stubOctokitReturnData('repos', 'listTags', [{ name: 'module/v1.0.0', ... }]);
+stubOctokitReturnData('repos.listTags', {
+  data: [{ name: 'module/v1.0.0', commit: { sha: 'abc123' } }],
+});
 
 // Mock with custom logic:
-stubOctokitImplementation('repos', 'listTags', async (params) => {
-  return { data: [...], status: 200 };
-});
+stubOctokitImplementation('repos.getCommit', async ({ ref }) => ({
+  data: { files: [{ filename: ref === 'sha1' ? 'main.tf' : 'variables.tf' }] },
+}));
 ```
 
 ### `github-token.ts`
@@ -165,18 +173,21 @@ Finds a token for the real-API tests (lookup order: [GitHub token](#github-token
 
 Factory functions for test fixtures:
 
-- **`createMockTerraformModule(overrides?)`** — Creates a `TerraformModule` instance with sensible defaults
-- **`createMockTag(overrides?)`** — Creates a mock `GitHubTag`
-- **`createMockTags(count, overrides?)`** — Creates an array of mock tags
+- **`createMockTerraformModule(options)`** — Creates a `TerraformModule` for `options.directory` (required), optionally
+  with `commits` or `commitMessages`, `tags` (names that start with the module name, such as `modules/vpc/v1.0.0`), and
+  `releases`
+- **`createMockTag(name, commitSHA?)`** — Creates a `GitHubTag`; the SHA defaults to a value derived from the name
+- **`createMockTags(names)`** — Creates one `GitHubTag` per tag name
 
 ## Writing New Tests
 
 ### Structure
 
 ```typescript
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { config } from '@/config';
-import { context } from '@/context';
+import { config } from '@/mocks/config';
+import { context } from '@/mocks/context';
+import { stubOctokitReturnData } from '@/tests/helpers/octokit';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 describe('featureName', () => {
   beforeEach(() => {
@@ -186,8 +197,10 @@ describe('featureName', () => {
 
   it('should describe expected behavior clearly', async () => {
     // Arrange
-    config.set({ someOption: 'value' });
-    stubOctokitReturnData('repos', 'listTags', mockTags);
+    config.set({ disableWiki: true });
+    stubOctokitReturnData('repos.listTags', {
+      data: [{ name: 'module/v1.0.0', commit: { sha: 'abc123' } }],
+    });
 
     // Act
     const result = await functionUnderTest();
