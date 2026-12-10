@@ -36881,7 +36881,7 @@ legacyRestEndpointMethods.VERSION = dist_src_version_VERSION;
 //# sourceMappingURL=index.js.map
 
 ;// CONCATENATED MODULE: ./package.json
-const package_namespaceObject = /*#__PURE__*/JSON.parse('{"rE":"2.3.0","TB":"https://github.com/techpivot/terraform-module-releaser"}');
+const package_namespaceObject = /*#__PURE__*/JSON.parse('{"rE":"2.3.1","TB":"https://github.com/techpivot/terraform-module-releaser"}');
 ;// CONCATENATED MODULE: ./src/context.ts
 
 
@@ -47153,6 +47153,7 @@ async function generateTerraformDocs({ name, directory }) {
         ...userConfig,
         formatter: 'markdown table',
         output: { ...userOutput, file: '', mode: 'inject' },
+        recursive: { enabled: false },
     };
     log(`Effective config: ${JSON.stringify({
         userConfigPath,
