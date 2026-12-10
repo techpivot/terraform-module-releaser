@@ -274,6 +274,7 @@ export async function generateTerraformDocs({ name, directory }: TerraformModule
     ...userConfig,
     formatter: 'markdown table',
     output: { ...userOutput, file: '', mode: 'inject' },
+    recursive: { enabled: false },
   };
 
   log(
