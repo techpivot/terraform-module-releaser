@@ -137,21 +137,20 @@ For detailed information about the format, types, and examples, please refer to 
 
 ### Environment Setup
 
-Before running tests, you need to set up a GitHub Personal Access Token (PAT):
+A few tests call the real GitHub API. They only read public data, so any valid GitHub token works, and `npm run test`
+looks for one by itself. Any one of these is enough:
 
-1. **Create a GitHub PAT**: Go to
-   [GitHub Settings > Developer settings > Personal access tokens](https://github.com/settings/tokens)
-1. **Generate a new token** with appropriate permissions for repository access
-1. **Export the token** in your terminal:
+- **GitHub CLI**: run `gh auth login` once; the tests ask `gh` for its token
+- **Environment variable**: export `GITHUB_TOKEN` or `GH_TOKEN`, for example a
+  [personal access token](https://github.com/settings/tokens) with no scopes
+- **Token file**: set `GITHUB_TOKEN_FILE` to the path of a file that contains the token
 
-   ```bash
-   export GITHUB_TOKEN=your_personal_access_token_here
-   ```
+Without a token those tests fail with a message that lists these options. They are never skipped.
 
 > [!NOTE]
 >
-> If using the devcontainer, the `GITHUB_TOKEN` environment variable is automatically configured from your local
-> environment.
+> In the devcontainer the token comes from your host: log in with the GitHub CLI there (or set `GITHUB_TOKEN` in your
+> login profile), then reopen the container. [docs/testing.md](docs/testing.md#github-token) explains how it gets there.
 
 ### Running Tests
 
@@ -175,7 +174,7 @@ npm run test:watch
 
 - **Unit Tests**: Test individual functions and components
 - **Integration Tests**: Test interactions between components
-- **API Tests**: Some tests require `GITHUB_TOKEN` environment variable for real API calls
+- **API Tests**: Call the real GitHub API with the token found above; without one they fail rather than skip
 
 ## Code Style and Linting
 

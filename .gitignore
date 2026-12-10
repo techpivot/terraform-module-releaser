@@ -107,3 +107,6 @@ __tests__/runner/*
 
 # AI
 settings.local.json
+
+# GitHub token handed from the host to the devcontainer (initializeCommand in .devcontainer/devcontainer.json)
+.devcontainer/.github-token

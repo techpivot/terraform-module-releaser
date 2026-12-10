@@ -16,14 +16,17 @@ The repository includes a pre-configured devcontainer with:
 - **Post-create script**: Sets Git safe directory, fixes volume ownership, runs `npm ci`
 - **Visual Studio Code extensions**: Biome, GitHub Actions, Markdown tools, GitHub PR extension
 - **Formatting config**: Biome as default formatter for TS/JS/JSON, Markdown, and YAML
-- **Environment**: `GITHUB_TOKEN` forwarded from host automatically
+- **GitHub token**: The host's GitHub CLI login is handed to the container each time it starts, and a `GITHUB_TOKEN`
+  from the host's login environment is forwarded too — the tests that call the real API need one
+  ([testing.md](testing.md#github-token))
 
 ### Manual Setup
 
 1. Install the Node.js version pinned in `.node-version`; anything satisfying `engines.node` also works (see
    [node.md](node.md) for the version policy)
 2. Run `npm ci --no-fund`
-3. Export `GITHUB_TOKEN` for integration tests
+3. Log in with the GitHub CLI (`gh auth login`) or export `GITHUB_TOKEN` — the tests that call the real API need a token
+   and find either one ([testing.md](testing.md#github-token))
 
 ## Development Workflow
 
@@ -81,14 +84,16 @@ All commits must follow the [Conventional Commits](https://www.conventionalcommi
 > so `npm run package` fails with `Cannot read properties of undefined (reading 'fileExists')`. Tracked upstream as
 > [vercel/ncc#1336](https://github.com/vercel/ncc/issues/1336) (open, `help wanted`).
 >
-> The trap is that nothing else catches it: `tsc --noEmit` and Vitest's typecheck both invoke the **CLI**, which works
-> fine under 7.x — only the bundler consumes the API.
+> The trap is that nothing else catches it: `tsc --noEmit` invokes the **CLI**, which works fine under 7.x, and Vitest
+> strips the types without loading the compiler at all — only the bundler consumes the API.
 > **Always run `npm run package` when changing the TypeScript major.** Dependabot is configured to ignore `typescript`
 > majors (`.github/dependabot.yml`); unfreeze only once the upstream issue closes and `npm run package` succeeds.
 >
 > Last re-tested in December 2026 with `@vercel/ncc` 0.45.0: `typescript` 7.0.2 and 7.1.0-beta both pass
 > `npm run lint:types` and both fail `npm run package` with the error above. To re-test a candidate, run
 > `npm install --no-save typescript@<version> && npm run package`, then `git checkout -- dist && npm ci` to restore.
+> `--no-save` changes `node_modules` only — `package.json` and `package-lock.json` stay as they are (checked with npm
+> 11.19) — so `npm ci` puts the pinned version back.
 
 ### Dependencies Held Back on Purpose
 

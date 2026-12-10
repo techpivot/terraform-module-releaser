@@ -5,9 +5,6 @@ export default defineConfig({
   test: {
     globals: false,
     environment: 'node',
-    typecheck: {
-      enabled: true,
-    },
     coverage: {
       provider: 'v8',
       reporter: ['json-summary', 'text', 'lcov', 'cobertura'],

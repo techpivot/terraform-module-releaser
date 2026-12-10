@@ -21,9 +21,6 @@ vi.mock('node:child_process', async () => {
 describe('utils/github', () => {
   describe('getGitHubActionsBotEmail - real API queries', () => {
     beforeAll(async () => {
-      if (!process.env.GITHUB_TOKEN) {
-        throw new Error('GITHUB_TOKEN environment variable must be set for these tests');
-      }
       await context.useRealOctokit();
     });
 

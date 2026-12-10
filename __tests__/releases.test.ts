@@ -69,10 +69,6 @@ describe('releases', () => {
     let releases: GitHubRelease[] = [];
 
     beforeAll(async () => {
-      if (!process.env.GITHUB_TOKEN) {
-        throw new Error('GITHUB_TOKEN environment variable must be set for these tests');
-      }
-
       await context.useRealOctokit();
       releases = await getAllReleases();
     });

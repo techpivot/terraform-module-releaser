@@ -1,3 +1,4 @@
+import { requireGitHubToken } from '@/tests/helpers/github-token';
 import type { OctokitRestApi } from '@/types';
 import { removeTrailingCharacters } from '@/utils/string';
 import { paginateRest } from '@octokit/plugin-paginate-rest';
@@ -393,16 +394,23 @@ export function createDefaultOctokitMock(): OctokitRestApi {
 }
 
 /**
- * Creates a real Octokit instance for integration testing
+ * Creates a real Octokit instance for the tests that call the real GitHub API.
+ *
+ * The token comes from {@link requireGitHubToken}, which looks in every place a developer is likely to be logged in
+ * already. Tests therefore never check for a token themselves, and never skip when there is none.
  *
  * @returns Promise containing configured Octokit instance
+ * @throws {Error} With setup instructions, when no GitHub token is found
  */
 export async function createRealOctokit(): Promise<OctokitRestApi> {
+  // Looked up before anything else, so a missing token fails with instructions instead of an HTTP 401.
+  const token = requireGitHubToken();
+
   const realOctokit = (await vi.importActual('@octokit/core')) as typeof import('@octokit/core');
   const OctokitWithPaginateAndRest = realOctokit.Octokit.plugin(restEndpointMethods, paginateRest);
 
   return new OctokitWithPaginateAndRest({
-    auth: `Bearer ${process.env.GITHUB_TOKEN}`,
+    auth: `Bearer ${token}`,
     userAgent: '[octokit] terraform-module-releaser-ci-test',
   });
 }

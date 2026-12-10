@@ -10,7 +10,7 @@ npm run fix             # Format + autofix lint findings — run before committi
 npm run format          # Biome format (TS/JS/JSON, Markdown, YAML); `format:check` to verify only
 npm run lint            # All linters: lint:code, lint:types, lint:actions
 npm run lint:types      # tsc --noEmit
-npm run test            # Vitest + V8 coverage; integration tests need GITHUB_TOKEN and skip gracefully without it
+npm run test            # Vitest + V8 coverage; real-API tests find a GitHub token themselves and fail without one
 npm run test:watch      # Watch mode
 npm run package         # Bundle dist/ via ncc
 ```
@@ -25,8 +25,8 @@ deliberately not part of `npm run lint`.
 
 - TypeScript strict mode, ES modules; Biome formats and lints TS/JS/JSON, Markdown, and YAML (not ESLint or Prettier)
 - TypeScript is frozen on 6.x — 7.x exposes no stable programmatic API and breaks `npm run package` via ncc's
-  `ts-loader` ([vercel/ncc#1336](https://github.com/vercel/ncc/issues/1336)); `tsc`/Vitest use the CLI and miss it, so
-  run `npm run package` on any TypeScript major change (detail: `docs/development.md`)
+  `ts-loader` ([vercel/ncc#1336](https://github.com/vercel/ncc/issues/1336)); `tsc` uses the CLI and Vitest never loads
+  the compiler, so both miss it — run `npm run package` on any TypeScript major change (detail: `docs/development.md`)
 - Node 24 everywhere by parity policy — `.node-version`, devcontainer, CI, and the `action.yml` runtime share the major;
   `@types/node` is pinned to it so post-runtime APIs fail typecheck (policy: `docs/node.md`)
 - tsconfig `lib` is the dated `ES2025` — no DOM, no `ESNext` — so browser globals and built-ins newer than Node 24 fail

@@ -84,9 +84,6 @@ describe('pull-request', () => {
 
   describe('getPullRequestCommits() - real API queries', () => {
     beforeAll(async () => {
-      if (!process.env.GITHUB_TOKEN) {
-        throw new Error('GITHUB_TOKEN environment variable must be set for these tests');
-      }
       await context.useRealOctokit();
     });
 
