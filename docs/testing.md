@@ -15,6 +15,7 @@ Releaser project.
 ```bash
 npm run test            # Full suite with coverage report
 npm run test:watch      # Watch mode for development (re-runs on file changes)
+npm run test:e2e        # End-to-end tests against GitHub (see "End-to-end tests")
 ```
 
 Four suites call the real GitHub API and need a token. `npm run test` finds one by itself wherever you are already
@@ -63,6 +64,98 @@ The file holds your GitHub CLI login with all of its scopes, and anything that r
 give the container less, set `GITHUB_TOKEN` to a token that has no scopes: it is used first.
 
 `__tests__/devcontainer.test.ts` guards this wiring and runs the command against a stand-in `gh`.
+
+## End-to-end tests
+
+`npm run test:e2e` runs the action for real. Each scenario in `__tests__/e2e/*.e2e.ts` creates a throwaway public
+repository in the [terraform-module-releaser-sandbox](https://github.com/terraform-module-releaser-sandbox)
+organization, commits a workflow that runs the action under test, opens and merges pull requests there, and checks the
+comments, tags, releases, and outputs of the action. `npm run test` does not run them: its pattern, `*.test.ts`, does
+not match.
+
+A passing run prints only the test names and totals, like `npm run test`. A failing scenario lists its repository and
+each workflow run, with its duration, under its error. In CI, look in the job log: the annotations show the links of
+passing scenarios too, and GitHub limits how many it displays. Scenarios record these with Vitest's `annotate`, not the
+console, because console output loses track of its test when scenarios run concurrently.
+
+### What belongs in an end-to-end test
+
+Unit tests come first. They cover every input, every branch, and every message, and a new feature is tested there. An
+end-to-end test exists for what they cannot prove, because they replace Git, GitHub, the wiki, and terraform-docs with
+fakes: that a core flow works against the real ones.
+
+| Scenario                | What only a real run shows                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------ |
+| `first-release.e2e.ts`  | Tags that hold one module, releases, comments, and outputs as GitHub stores them                 |
+| `release-plan.e2e.ts`   | One plan comment across pushes; nothing released without a merge; the error of a read-only token |
+| `self-healing.e2e.ts`   | A re-run restores a deleted release, and a re-run of an old pull request deletes nothing         |
+| `module-removal.e2e.ts` | Tags and releases of a removed module are announced, then deleted                                |
+| `inputs.e2e.ts`         | Inputs arrive from the workflow and reach the tags, releases, and outputs                        |
+| `wiki.e2e.ts`           | terraform-docs runs, and the wiki gets its pages; the error when the wiki is not initialized     |
+
+So a change needs an end-to-end test only when it adds or changes a core flow, or depends on how GitHub, Git, or
+terraform-docs behaves. A new input, keyword, format, or message does not: its unit test is enough. Do not repeat a unit
+test here; the same rule in two places has to be changed in two places.
+
+### Structuring scenarios
+
+The steps of a scenario run in order in one repository. Scenarios run in parallel, up to 20 at a time, each in a
+repository of its own. Every scenario uses the action from one more repository, to which the run publishes it once, the
+way users get it. A new repository costs setup time and GitHub requests; every pull request in a scenario makes that
+scenario longer, and the suite takes at least as long as its longest scenario. So:
+
+- Stack checks that can follow each other in one scenario: a first release, then a change to one module, then the next
+- Start a new scenario when a check needs another starting state or other action inputs, or when the scenario it would
+  join is already among the longest
+- A scenario never relies on another one: they run at the same time, in any order
+- Group related scenarios in one file, named after the behavior they cover; they still run in parallel
+- Set `wiki: true` only to check what ends up in the wiki. GitHub has no API to initialize a wiki, so these scenarios
+  lease one of five permanent repositories (`wiki-1` to `wiki-5`), which all runs share
+
+### Credentials
+
+The harness acts as a GitHub App that is installed on the sandbox organization only, so it needs the App's credentials:
+
+| Variable                   | Value                                                                                  |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `E2E_APP_CLIENT_ID`        | The App's client ID, from the App's settings page                                      |
+| `E2E_APP_PRIVATE_KEY_FILE` | Path of the App's private key (`.pem`); or set `E2E_APP_PRIVATE_KEY` to the key itself |
+| `E2E_BUNDLE_DIR`           | Optional: a built action (`action.yml` and `dist/`) to test instead of this checkout   |
+| `E2E_KEEP_REPOS`           | Optional: `true` keeps every repository, not only those of failed scenarios            |
+| `E2E_ORG`                  | Optional: another sandbox organization                                                 |
+
+To set them up once for the devcontainer, on the host (with the repository inside WSL, that is WSL):
+
+1. Save the key as `~/.config/terraform-module-releaser/e2e-app-key.pem`, readable only by you (`chmod 600`)
+2. Add `export E2E_APP_CLIENT_ID=<client ID>` to your login profile (for bash: `~/.bash_profile`, or `~/.profile` when
+   that file does not exist), not to `~/.bashrc`, which login shells do not read by themselves
+3. Restart the editor, so that it sees the new variable, and rebuild the container
+
+They travel like the [GitHub token](#in-the-devcontainer): each time the container starts, `initializeCommand` copies
+the key to `.devcontainer/.e2e-app-key.pem`, which is git-ignored and readable only by its owner, and `remoteEnv`
+forwards the client ID. Without them everything but `npm run test:e2e` works, and that one fails with these
+instructions.
+
+### How a run works
+
+Before the first scenario starts, the global setup (`__tests__/e2e/harness/global-setup.ts`):
+
+- exchanges the credentials for an installation token, then removes the key and its path from the environment, so the
+  test workers only get the token
+- builds the action from this checkout with the command that `npm run package` runs, into a temporary directory, so
+  `dist/` stays as release automation left it, and publishes it to a repository in the sandbox organization
+- deletes `e2e-` repositories in the sandbox organization that are more than three days old, which failed or canceled
+  runs left behind
+
+On a pull request, `.github/workflows/e2e.yml` runs the suite as the **E2E** check: the action, the scenarios, and the
+harness all come from that pull request, so a new test proves itself there. The credentials are secrets of the `e2e`
+environment, which only `main` and pull request runs may use. Runs that Dependabot starts read Dependabot secrets with
+the same names instead. It also runs on `main` after a merge.
+
+A failed scenario keeps its repository for three days, so its workflow runs can be inspected; with `E2E_KEEP_REPOS` set
+to `true`, the run prints the link of every repository it kept. Repository names start with `e2e-`, and nothing
+permanent in the sandbox organization may use that prefix. The wiki repositories are the exception: they go back to the
+pool after every scenario, and the next one that gets the repository resets it.
 
 ## Test Setup (`__tests__/_setup.ts`)
 

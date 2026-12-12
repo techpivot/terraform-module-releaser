@@ -45,8 +45,8 @@ describe('wiki', async () => {
   const originalNodeChildProcess = (await vi.importActual('node:child_process')) as typeof import('node:child_process');
   const originalExecFileSync = originalNodeChildProcess.execFileSync;
 
-  // Grab the original set of modules by moving the workspaceDir to tf-modules
-  context.workspaceDir = join(process.cwd(), '/tf-modules');
+  // Parse the fixture modules by moving the workspaceDir there
+  context.workspaceDir = join(import.meta.dirname, 'fixtures', 'tf-modules');
 
   // Configure to include all modules by setting modulePathIgnore to empty
   config.set({

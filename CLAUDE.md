@@ -12,6 +12,7 @@ npm run lint            # All linters: lint:code, lint:types, lint:actions
 npm run lint:types      # tsc --noEmit
 npm run test            # Vitest + V8 coverage; real-API tests find a GitHub token themselves and fail without one
 npm run test:watch      # Watch mode
+npm run test:e2e        # Runs the built action in throwaway sandbox repos on GitHub; needs the e2e App key
 npm run package         # Bundle dist/ via ncc
 ```
 
@@ -82,6 +83,17 @@ Read the relevant doc before significant changes:
 - Don't commit or push by default — stage changes and propose a Conventional Commit message in your response; the
   maintainer commits (GPG signing is interactive)
 - Add or update tests with every code change
+- Don't run `npm run test:e2e` by default — it takes minutes and creates real repositories on GitHub. Run it only after
+  a very large refactoring, or when asked; `npm run test` is the check for everything else
+- Test features with unit tests (`__tests__/*.test.ts`). Touch `__tests__/e2e/` only when a change adds or alters a core
+  flow (release, plan comment, self-healing, cleanup, wiki) or depends on how GitHub, Git, or terraform-docs really
+  behaves; never repeat a unit test there, so a feature has one place to update — see "What belongs in an end-to-end
+  test" in `docs/testing.md`
+- Adding e2e coverage: every sandbox repository costs setup time and GitHub requests, so first look for an existing
+  scenario whose end state the new check can build on, and add it there as the next step. Start a new scenario only when
+  that can't work — see "Structuring scenarios" in `docs/testing.md`
+- In `__tests__/e2e/`, scenarios (`*.e2e.ts`) are the tests and `harness/` is only their machinery; keep scenarios out
+  of `harness/`. The E2E check runs the pull request's own copy of both — see `__tests__/e2e/README.md`
 - Changing action inputs touches several files in lockstep — use the `action-inputs` skill
 - Node version references have strict alignment rules — use the `node-versioning` skill before touching `.node-version`,
   `engines.node`, `@types/node`, tsconfig `target`/`lib`, or `action.yml` `runs.using`

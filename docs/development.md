@@ -113,14 +113,16 @@ nests a private copy of the older major under each one — six extra copies and 
 
 ### Pull Request Workflows
 
-When a PR is opened or updated against `main`, these workflows run:
+When a PR is opened or updated against `main`, these workflows run, all at the same time. Test, E2E, Lint, and CodeQL
+run again on `main` after the merge:
 
-| Workflow   | File         | Purpose                                                                                                           |
-| ---------- | ------------ | ----------------------------------------------------------------------------------------------------------------- |
-| **CI**     | `ci.yml`     | Builds the action (`npm run package`), runs it against the repository (`uses: ./`)                                |
-| **Test**   | `test.yml`   | Runs Vitest suite (`npm run test`), then SonarQube analysis; a second job uploads coverage to GitHub Code Quality |
-| **Lint**   | `lint.yml`   | `npm run format:check` + `npm run lint`, then a CI-only gitleaks secret scan                                      |
-| **CodeQL** | `codeql.yml` | Security and quality analysis (CodeQL) of `src/` and the workflow files                                           |
+| Workflow   | File         | Purpose                                                                                                          |
+| ---------- | ------------ | ---------------------------------------------------------------------------------------------------------------- |
+| **Build**  | `build.yml`  | Bundles the action (`npm run package`); on release pull requests, also checks that the committed `dist/` matches |
+| **Test**   | `test.yml`   | Unit: Vitest suite (`npm run test`) and SonarQube analysis; Coverage: uploads coverage to GitHub Code Quality    |
+| **E2E**    | `e2e.yml`    | Runs the built action in throwaway sandbox repositories (`npm run test:e2e`)                                     |
+| **Lint**   | `lint.yml`   | `npm run format:check` + `npm run lint`, then a CI-only gitleaks secret scan                                     |
+| **CodeQL** | `codeql.yml` | Security and quality analysis (CodeQL) of `src/` and the workflow files                                          |
 
 Three services report on code health, each in its own place:
 
@@ -128,16 +130,15 @@ Three services report on code health, each in its own place:
   appear under Security → Code scanning.
 - **SonarQube Cloud** (`test.yml`) is the quality gate on every pull request: new issues, duplication, and coverage on
   new code. Deliberate exceptions are listed, with the reason, in `sonar-project.properties`.
-- **GitHub Code Quality** is kept for its coverage view, which the "Code Coverage" job in `test.yml` feeds. Its own
-  managed CodeQL scan duplicates `codeql.yml`, so it is meant to stay switched off (Settings → Code quality → Configure
-  CodeQL workflow, with no language selected).
+- **GitHub Code Quality** is kept for its coverage view, which the "Coverage" job in `test.yml` feeds. Its own managed
+  CodeQL scan duplicates `codeql.yml`, so it is meant to stay switched off (Settings → Code quality → Configure CodeQL
+  workflow, with no language selected).
 
 ### Release Workflows
 
 | Workflow          | File                | Trigger           | Purpose                                                                                   |
 | ----------------- | ------------------- | ----------------- | ----------------------------------------------------------------------------------------- |
 | **Release Start** | `release-start.yml` | Manual dispatch   | Validates version, bumps package.json, builds, generates AI changelog, creates release PR |
-| **Check Dist**    | `check-dist.yml`    | Release PR        | Verifies `dist/` matches `npm run package` output                                         |
 | **Release**       | `release.yml`       | Release PR merged | Creates Git tag + GitHub release with notes                                               |
 
 ### Release Process
@@ -145,7 +146,7 @@ Three services report on code health, each in its own place:
 1. Maintainer manually triggers **Release Start** workflow with a version number
 2. Workflow: validates version → bumps package.json → runs build + tests → generates changelog (via OpenAI in
    `scripts/changelog.js`) → creates PR titled `chore(release): vX.Y.Z`
-3. The release PR triggers all standard CI workflows
+3. The release PR triggers all standard CI workflows, where **Build / Verify dist** checks the committed `dist/`
 4. After review and merge, **Release** workflow creates the Git tag and GitHub release
 
 > **Important**: Contributors should never manually create releases, modify `dist/`, or check in bundle artifacts.
@@ -197,9 +198,8 @@ wrapper turns it into a hard failure, and `lint.yml` installs it.
 [gitleaks](https://github.com/gitleaks/gitleaks) runs as a CI-only step in `lint.yml`, not as part of `npm run lint` —
 contributors never need the binary. Two deliberate choices:
 
-- **The CLI, not `gitleaks-action`.** The action gates on a `GITLEAKS_LICENSE` for organization-owned repositories and
-  checks it _before_ scanning. Secrets are never exposed to workflows triggered from forked pull requests, so that gate
-  fails every external contribution with an error the contributor cannot fix. The CLI needs no license.
+- **The CLI, not `gitleaks-action`.** The action gates on a `GITLEAKS_LICENSE` for organization-owned repositories. The
+  CLI needs no license.
 - **`gitleaks dir .`, scanning the whole working tree.** The action scans only a pull request's own commit range, so a
   secret already on `main` would stop being reported. Scanning the tree keeps CI red until it is removed.
 
