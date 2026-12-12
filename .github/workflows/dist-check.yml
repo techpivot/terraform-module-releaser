@@ -1,0 +1,55 @@
+name: Dist Check
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  dist-check:
+    name: Dist Check
+    runs-on: ubuntu-latest
+    env:
+      # The same test release.yml uses to find the release pull request
+      RELEASE_PR: >-
+        ${{ startsWith(github.event.pull_request.title, 'chore(release):') &&
+        contains(github.event.pull_request.body, '<!-- RELEASE-NOTES-MARKER-START -->') &&
+        github.event.pull_request.user.login == 'release-preview[bot]' }}
+    steps:
+      - name: Checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # Also fetches main (HEAD^1) to compare dist/ against
+          persist-credentials: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install Dependencies
+        id: npm-ci
+        run: npm ci --no-fund
+
+      # Builds on every pull request: tsc and Vitest never load the bundler
+      - name: Build dist/ Directory
+        id: build
+        run: npm run package
+
+      - name: Check dist/ Matches the Build
+        id: matches-build
+        if: env.RELEASE_PR == 'true'
+        run: |
+          git add dist/
+          git diff --cached --exit-code --stat -- dist/
+
+      - name: Check dist/ Is Unchanged
+        id: unchanged
+        if: env.RELEASE_PR != 'true'
+        run: git diff --exit-code --stat HEAD^1 HEAD -- dist/
