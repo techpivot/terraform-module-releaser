@@ -1,8 +1,9 @@
 name: Sonar
 
 # SonarQube Cloud analysis of every pull request into main and every push to main, with the coverage report from its
-# Test run. `workflow_run` runs this file from main with the repository's secrets, so the pull request's code is only
-# read here, never run: Node.js, dependencies, and scanner settings all come from main.
+# Test run. `workflow_run` runs this file from main with the repository's secrets, so nothing from the pull request runs
+# here: main is checked out and installed first, and the pull request's code goes into `pr/`, which only the scanner
+# reads, with main's scanner settings.
 on:
   workflow_run:
     workflows:
@@ -20,28 +21,13 @@ jobs:
     permissions:
       contents: read
       actions: read # Download the coverage report from the Test run
-      pull-requests: read # Find the pull request for the tested branch
+      pull-requests: read # Find the pull request of the tested commit
     steps:
-      - name: Checkout
-        id: checkout
+      - name: Checkout Main
+        id: checkout-main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          # Full history lets SonarQube attribute new code to the right commits
-          fetch-depth: 0
           persist-credentials: false
-          allow-unsafe-pr-checkout: true # Nothing from this checkout is run
-
-      # Links are removed so the scanner can't follow one out of the repository, for example to /proc/self/environ.
-      # Everything that steers Node.js, npm, or the scanner is replaced with main's copy.
-      - name: Use Settings From Main
-        id: settings-from-main
-        run: |
-          find . -type l -not -path './.git/*' -delete
-          rm -f .npmrc npm-shrinkwrap.json
-          for file in .node-version package.json package-lock.json sonar-project.properties; do
-            git show "$GITHUB_SHA:$file" > "$file"
-          done
 
       - name: Setup Node.js
         id: setup-node
@@ -50,10 +36,29 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false # This job holds main's access, so it never writes a cache
 
-      # Gives SonarQube the dependencies' types, as when it ran after the tests
+      # Main's dependencies give SonarQube the types of the pull request's imports
       - name: Install Dependencies
         id: npm-ci
         run: npm ci --no-fund --ignore-scripts
+
+      - name: Checkout Pull Request
+        id: checkout-pull-request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: pr
+          # Full history lets SonarQube attribute new code to the right commits
+          fetch-depth: 0
+          persist-credentials: false
+          allow-unsafe-pr-checkout: true # Only the scanner reads it
+
+      # Links are removed so the scanner can't follow one out of the checkout, for example to /proc/self/environ
+      - name: Use Scanner Settings From Main
+        id: settings-from-main
+        run: |
+          find pr -type l -not -path 'pr/.git/*' -delete
+          rm -rf pr/sonar-project.properties
+          cp sonar-project.properties pr/
 
       # Test uploads no report when its tests fail. Skipping then keeps a red Sonar run off main's latest commit.
       - name: Download Coverage Report
@@ -62,7 +67,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: coverage-lcov
-          path: coverage
+          path: pr/coverage
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
 
@@ -76,30 +81,33 @@ jobs:
             const fs = require('node:fs');
             const run = context.payload.workflow_run;
             const settings = [`sonar.scm.revision=${run.head_sha}`];
-            // Only a push, which needs write access, is analyzed as main; every other run must belong to an open PR
+            // Only a push, which needs write access, is analyzed as main; any other run must be the head of an open PR
             if (run.event !== 'push') {
-              const head = `${run.head_repository.owner.login}:${run.head_branch}`;
               const { data: pulls } = await github.rest.pulls.list({
                 ...context.repo,
                 state: 'open',
-                head,
+                head: `${run.head_repository.owner.login}:${run.head_branch}`,
                 base: context.payload.repository.default_branch,
               });
-              if (pulls.length !== 1) {
-                throw new Error(`Expected one open pull request from ${head}, found ${pulls.length}`);
+              const pr = pulls.find((pull) => pull.head.sha === run.head_sha);
+              if (pr === undefined) {
+                core.notice(`Not analyzed: ${run.head_sha} is no longer the head of an open pull request`);
+                return;
               }
-              const [pr] = pulls;
               settings.push(
                 `sonar.pullrequest.key=${pr.number}`,
                 `sonar.pullrequest.branch=${pr.head.ref}`,
                 `sonar.pullrequest.base=${pr.base.ref}`,
               );
             }
-            fs.appendFileSync('sonar-project.properties', `\n${settings.join('\n')}\n`);
+            fs.appendFileSync('pr/sonar-project.properties', `\n${settings.join('\n')}\n`);
+            core.setOutput('analyze', 'true');
 
       - name: SonarQube Scan
         id: sonarqube
-        if: steps.download-coverage-report.outcome == 'success'
+        if: steps.analysis-settings.outputs.analyze == 'true'
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          projectBaseDir: pr
