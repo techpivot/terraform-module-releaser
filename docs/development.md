@@ -113,13 +113,14 @@ nests a private copy of the older major under each one — six extra copies and 
 
 ### Pull Request Workflows
 
-When a PR is opened or updated against `main`, these workflows run, all at the same time. Test, E2E, Lint, and CodeQL
-run again on `main` after the merge:
+When a PR is opened or updated against `main`, these workflows run, all at the same time except Sonar, which waits for
+Test. Test, Sonar, E2E, Lint, and CodeQL run again on `main` after the merge:
 
 | Workflow       | File             | Purpose                                                                                                             |
 | -------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------- |
 | **Dist Check** | `dist-check.yml` | Builds the action (`npm run package`). `dist/` must match the build on release PRs and stay unchanged on all others |
-| **Test**       | `test.yml`       | Unit: Vitest suite (`npm run test`) and SonarQube analysis; Coverage: uploads coverage to GitHub Code Quality       |
+| **Test**       | `test.yml`       | Unit: Vitest suite (`npm run test`); Coverage: uploads coverage to GitHub Code Quality                              |
+| **Sonar**      | `sonar.yml`      | SonarQube Cloud analysis of the tested commit, with the coverage report from Test                                   |
 | **E2E**        | `e2e.yml`        | Runs the built action in throwaway sandbox repositories (`npm run test:e2e`)                                        |
 | **Lint**       | `lint.yml`       | `npm run format:check` + `npm run lint`, then a CI-only gitleaks secret scan                                        |
 | **CodeQL**     | `codeql.yml`     | Security and quality analysis (CodeQL) of `src/` and the workflow files                                             |
@@ -128,8 +129,10 @@ Three services report on code health, each in its own place:
 
 - **CodeQL** (`codeql.yml`) runs the `security-and-quality` query suite on `src/` and on the workflow files. Results
   appear under Security → Code scanning.
-- **SonarQube Cloud** (`test.yml`) is the quality gate on every pull request: new issues, duplication, and coverage on
-  new code. Deliberate exceptions are listed, with the reason, in `sonar-project.properties`.
+- **SonarQube Cloud** (`sonar.yml`) is the quality gate on every pull request: new issues, duplication, and coverage on
+  new code. It runs from `main` once Test completes, with the coverage report Test uploaded, and only reads the pull
+  request's code: Node.js, dependencies, and scanner settings come from `main`. Deliberate exceptions are listed, with
+  the reason, in `sonar-project.properties`.
 - **GitHub Code Quality** is kept for its coverage view, which the "Coverage" job in `test.yml` feeds. Its own managed
   CodeQL scan duplicates `codeql.yml`, so it is meant to stay switched off (Settings → Code quality → Configure CodeQL
   workflow, with no language selected).

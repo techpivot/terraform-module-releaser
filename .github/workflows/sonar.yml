@@ -1,0 +1,105 @@
+name: Sonar
+
+# SonarQube Cloud analysis of every pull request into main and every push to main, with the coverage report from its
+# Test run. `workflow_run` runs this file from main with the repository's secrets, so the pull request's code is only
+# read here, never run: Node.js, dependencies, and scanner settings all come from main.
+on:
+  workflow_run:
+    workflows:
+      - Test
+    types:
+      - completed
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    name: Sonar
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # Download the coverage report from the Test run
+      pull-requests: read # Find the pull request for the tested branch
+    steps:
+      - name: Checkout
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          # Full history lets SonarQube attribute new code to the right commits
+          fetch-depth: 0
+          persist-credentials: false
+          allow-unsafe-pr-checkout: true # Nothing from this checkout is run
+
+      # Links are removed so the scanner can't follow one out of the repository, for example to /proc/self/environ.
+      # Everything that steers Node.js, npm, or the scanner is replaced with main's copy.
+      - name: Use Settings From Main
+        id: settings-from-main
+        run: |
+          find . -type l -not -path './.git/*' -delete
+          rm -f .npmrc npm-shrinkwrap.json
+          for file in .node-version package.json package-lock.json sonar-project.properties; do
+            git show "$GITHUB_SHA:$file" > "$file"
+          done
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false # This job holds main's access, so it never writes a cache
+
+      # Gives SonarQube the dependencies' types, as when it ran after the tests
+      - name: Install Dependencies
+        id: npm-ci
+        run: npm ci --no-fund --ignore-scripts
+
+      # Test uploads no report when its tests fail. Skipping then keeps a red Sonar run off main's latest commit.
+      - name: Download Coverage Report
+        id: download-coverage-report
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-lcov
+          path: coverage
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      # The commit, and the pull request when there is one, come from GitHub's record of the Test run
+      - name: Add Commit and Pull Request Settings
+        id: analysis-settings
+        if: steps.download-coverage-report.outcome == 'success'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('node:fs');
+            const run = context.payload.workflow_run;
+            const settings = [`sonar.scm.revision=${run.head_sha}`];
+            // Only a push, which needs write access, is analyzed as main; every other run must belong to an open PR
+            if (run.event !== 'push') {
+              const head = `${run.head_repository.owner.login}:${run.head_branch}`;
+              const { data: pulls } = await github.rest.pulls.list({
+                ...context.repo,
+                state: 'open',
+                head,
+                base: context.payload.repository.default_branch,
+              });
+              if (pulls.length !== 1) {
+                throw new Error(`Expected one open pull request from ${head}, found ${pulls.length}`);
+              }
+              const [pr] = pulls;
+              settings.push(
+                `sonar.pullrequest.key=${pr.number}`,
+                `sonar.pullrequest.branch=${pr.head.ref}`,
+                `sonar.pullrequest.base=${pr.base.ref}`,
+              );
+            }
+            fs.appendFileSync('sonar-project.properties', `\n${settings.join('\n')}\n`);
+
+      - name: SonarQube Scan
+        id: sonarqube
+        if: steps.download-coverage-report.outcome == 'success'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

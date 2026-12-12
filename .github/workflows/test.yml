@@ -20,8 +20,6 @@ jobs:
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Disabling shallow clone is recommended for improving relevancy of SonarQube reporting
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js
@@ -51,12 +49,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      # Note: SonarQube requires the results from tests to get the coverage report.
-      - name: SonarQube Scan
-        id: sonarqube
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      # Handed to sonar.yml, which scans this commit once Test completes
+      - name: Upload Coverage Report for Sonar
+        id: upload-coverage-report-sonar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 1
 
   # Publishes line coverage to GitHub Code Quality, which compares each pull request against the default branch.
   # It is a separate job so that `code-quality: write` is held only by a job that runs no repository code or

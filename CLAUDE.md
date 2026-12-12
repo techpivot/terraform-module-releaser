@@ -39,7 +39,7 @@ deliberately not part of `npm run lint`.
 
 ## Code quality
 
-SonarQube scans every PR (`test.yml`); write to these conventions up front rather than fixing findings after:
+SonarQube scans every PR (`sonar.yml`); write to these conventions up front rather than fixing findings after:
 
 - Regexes must be linear-time — no adjacent quantifiers that can match the same characters (see `REVERT_PATTERN` in
   `src/commit-analyzer.ts` for the canonical fix pattern and its regression test)
