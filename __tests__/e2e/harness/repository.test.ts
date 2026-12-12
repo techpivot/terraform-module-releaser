@@ -7,7 +7,7 @@ const notFound = () =>
   new RequestError('Not Found', 404, { request: { method: 'GET', url: 'https://api.github.com/', headers: {} } });
 
 /**
- * A Git database API with a repository whose branches are given, and which hands out a new SHA for each tree and commit.
+ * A Git database API for a repository with the given branches, which hands out a new SHA for each tree and commit.
  *
  * @param branches - Head commit of each branch
  * @returns The API's methods

@@ -47,6 +47,9 @@ const MERGE_ATTEMPTS = 5;
 /** How many times to try reading a job log, which GitHub may serve only a moment after the run has completed. */
 const LOG_ATTEMPTS = 5;
 
+/** How long the failure report may take, so that deleting the repository afterwards still has its own five minutes. */
+const REPORT_TIMEOUT_MS = 2 * 60_000;
+
 /** The branch of a wiki, the one the action checks out and pushes to. */
 const WIKI_BRANCH = 'master';
 
@@ -251,7 +254,8 @@ export class SandboxRepo extends Repository {
   private async resetWiki(): Promise<void> {
     const credentials = Buffer.from(`x-access-token:${inject('e2e').token}`).toString('base64');
     const env = {
-      ...process.env,
+      // Without the caller's Git variables, which could point Git at another repository
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
       // Without the developer's own Git settings, such as commit signing, and without prompts
       GIT_CONFIG_GLOBAL: devNull,
       GIT_CONFIG_NOSYSTEM: '1',
@@ -726,21 +730,17 @@ export class SandboxRepo extends Repository {
  */
 export function scenario(name: string, options: SandboxRepoOptions, body: (repo: SandboxRepo) => Promise<void>): void {
   it(name, async ({ onTestFinished }) => {
-    // Registered first: Vitest ignores it once the test has timed out, which can happen while the repository is set up
+    // Registered before anything else: Vitest ignores them once the test has timed out, which can happen during setup.
+    // They run in reverse order, each with its own time limit, so a slow report can't hold up the cleanup
     let acquired: SandboxRepo | undefined;
-    onTestFinished(async ({ task }) => {
-      if (acquired === undefined) {
-        return;
-      }
-
-      try {
-        if (task.result?.state === 'fail') {
-          await publishReport(await acquired.generateFailureReport(task.fullTestName, task.result.errors ?? []));
-        }
-      } finally {
-        await acquired.dispose(inject('e2e').keepRepos);
-      }
+    onTestFinished(async () => {
+      await acquired?.dispose(inject('e2e').keepRepos);
     });
+    onTestFinished(async ({ task }) => {
+      if (acquired !== undefined && task.result?.state === 'fail') {
+        await publishReport(await acquired.generateFailureReport(task.fullTestName, task.result.errors ?? []));
+      }
+    }, REPORT_TIMEOUT_MS);
 
     const repo = await SandboxRepo.create(options, (created) => {
       acquired = created;

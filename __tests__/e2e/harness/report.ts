@@ -5,7 +5,7 @@ import type { TestError } from 'vitest';
 /** The most lines of an error, a comment, or a job log that a report shows. A log keeps its end, where it fails. */
 const MAX_LINES = 200;
 
-/** GitHub drops a job summary of more than 1 MiB, Vitest's own report with it, so the reports stop well short of that. */
+/** GitHub drops a job summary of over 1 MiB, Vitest's own report with it, so the reports stop well short of that. */
 const SUMMARY_BUDGET_BYTES = 768 * 1024;
 
 /** A workflow run that a scenario waited for. */
@@ -44,7 +44,7 @@ export interface FailureReport {
  * @param text - The text
  * @returns The Markdown code block
  */
-function codeBlock(text: string): string {
+function renderCodeBlock(text: string): string {
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const fence = '`'.repeat(Math.max(3, longest + 1));
 
@@ -57,7 +57,7 @@ function codeBlock(text: string): string {
  * @param text - The text
  * @returns The text, with a note in front when lines were left out
  */
-function lastLines(text: string): string {
+function renderLastLines(text: string): string {
   const lines = text.trimEnd().split('\n');
   if (lines.length <= MAX_LINES) {
     return lines.join('\n');
@@ -73,7 +73,7 @@ function lastLines(text: string): string {
  * @returns The log, shortened to its end
  */
 export function renderJobLog(log: string): string {
-  return lastLines(
+  return renderLastLines(
     log
       .split('\n')
       .map((line) => line.replace(/^\S+Z /, ''))
@@ -92,11 +92,14 @@ function renderError(error: TestError): string {
   if (error.diff !== undefined && error.diff !== '') {
     parts.push(error.diff);
   }
-  for (let cause = error.cause; cause !== undefined; cause = cause.cause) {
+  // A cause can be anything, and causes can form a loop
+  const seen = new Set<TestError>([error]);
+  for (let cause = error.cause; cause instanceof Object && !seen.has(cause); cause = cause.cause) {
+    seen.add(cause);
     parts.push(`Caused by: ${cause.message}`);
   }
 
-  return lastLines(stripVTControlCharacters(parts.join('\n\n')));
+  return renderLastLines(stripVTControlCharacters(parts.join('\n\n')));
 }
 
 /**
@@ -120,7 +123,7 @@ function renderNames(value: string[] | Error): string {
  * @returns Markdown
  */
 export function renderFailureReport({ name, repository, errors, runs, state, lastLog }: FailureReport): string {
-  const lines = [`### ❌ ${name}`, '', ...errors.flatMap((error) => [codeBlock(renderError(error)), ''])];
+  const lines = [`### ❌ ${name}`, '', ...errors.flatMap((error) => [renderCodeBlock(renderError(error)), ''])];
 
   if (runs.length === 0) {
     lines.push('No workflow run completed.', '');
@@ -150,7 +153,7 @@ export function renderFailureReport({ name, repository, errors, runs, state, las
         lines.push(
           `<details><summary>Comment ${index + 1} of ${bodies.length} on #${number}</summary>`,
           '',
-          lastLines(body),
+          renderLastLines(body),
           '',
           '</details>',
           '',
@@ -163,7 +166,7 @@ export function renderFailureReport({ name, repository, errors, runs, state, las
     lines.push(
       `<details><summary>Job log: ${lastLog.label}</summary>`,
       '',
-      codeBlock(renderJobLog(lastLog.log)),
+      renderCodeBlock(renderJobLog(lastLog.log)),
       '',
       '</details>',
       '',

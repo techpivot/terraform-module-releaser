@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type FailureReport, publishReport, renderFailureReport, renderJobLog } from '@/tests/e2e/harness/report';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type TestError, vi } from 'vitest';
 
 /** A report of a scenario that waited for two runs, of which the second failed. */
 const createReport = (overrides: Partial<FailureReport> = {}): FailureReport => ({
@@ -55,6 +55,18 @@ describe('e2e/harness/report', () => {
         '```text\nexpected [ 1 ] to deeply equal [ 2 ]\n\n- Expected\n+ Received\n\n- 2\n+ 1\n\n' +
           'Caused by: Could not set up\n\nCaused by: Bad credentials\n```',
       );
+    });
+
+    it('should stop at a cause that is not an error, or that it has shown already', () => {
+      const looping: TestError = { message: 'Outer', cause: { message: 'Inner' } };
+      (looping.cause as TestError).cause = looping;
+
+      expect(renderFailureReport(createReport({ errors: [looping] }))).toContain(
+        '```text\nOuter\n\nCaused by: Inner\n```',
+      );
+      expect(
+        renderFailureReport(createReport({ errors: [{ message: 'Outer', cause: null as unknown as TestError }] })),
+      ).toContain('```text\nOuter\n```');
     });
 
     it('should fence an error so that backticks in it cannot end the block', () => {

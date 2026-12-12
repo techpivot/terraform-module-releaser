@@ -77,7 +77,8 @@ A passing run prints only the test names and totals, like `npm run test`. A fail
 repository is deleted, so the failure can be understood without it: the error, with what the check expected and what it
 got, each workflow run with its result and duration, the tags, releases, and pull request comments in the repository,
 and the end of the last run's job log. In CI the report is in the job summary of the **E2E** run. Locally it goes to the
-console.
+console. A scenario that fails before it has a repository, for example because every wiki repository stays in use, shows
+only its error.
 
 ### What belongs in an end-to-end test
 
