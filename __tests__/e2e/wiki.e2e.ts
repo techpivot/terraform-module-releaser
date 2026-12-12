@@ -1,15 +1,11 @@
-import { randomUUID } from 'node:crypto';
 import { scenario } from '@/tests/e2e/harness/sandbox-repo';
-import { mainTf } from '@/tests/e2e/harness/terraform';
+import { renderMainTf } from '@/tests/e2e/harness/terraform';
 import { describe, expect } from 'vitest';
 
 /** A variables.tf with one variable, whose description terraform-docs puts on the module's wiki page. */
-const variablesTf = (description: string) =>
-  `variable "bucket" {\n  type        = string\n  description = "${description}"\n}\n`;
+const VARIABLES_TF = 'variable "bucket" {\n  type        = string\n  description = "Name of the bucket"\n}\n';
 
 describe('wiki', () => {
-  // The wikis outlive the run, so something has to tell this run's pages from those of an earlier one
-  const description = `Name of the bucket (${randomUUID()})`;
   const bucketPage = 'modules∕aws∕s3‒bucket.md';
   const sharedPages = ['Home.md', '_Footer.md', '_Sidebar.md'];
 
@@ -33,9 +29,9 @@ describe('wiki', () => {
           '  anchor: false',
           '',
         ].join('\n'),
-        'modules/aws/s3-bucket/main.tf': mainTf('bucket', 's3-bucket'),
-        'modules/aws/s3-bucket/variables.tf': variablesTf(description),
-        'modules/kms/main.tf': mainTf('key', 'kms'),
+        'modules/aws/s3-bucket/main.tf': renderMainTf('bucket', 's3-bucket'),
+        'modules/aws/s3-bucket/variables.tf': VARIABLES_TF,
+        'modules/kms/main.tf': renderMainTf('key', 'kms'),
       },
       inputs: { 'module-ref-mode': 'sha', 'use-ssh-source-format': true, 'wiki-sidebar-changelog-max': 1 },
     },
@@ -43,7 +39,7 @@ describe('wiki', () => {
       const first = await repo.openPullRequest({
         branch: 'change-key',
         title: 'fix: name the key input',
-        changes: { 'modules/kms/main.tf': mainTf('key', 'kms-key') },
+        changes: { 'modules/kms/main.tf': renderMainTf('key', 'kms-key') },
       });
       await repo.waitForRun(first, 'opened');
       expect((await repo.getReleasePlanComment(first)).body).toContain('✅ Enabled');
@@ -59,13 +55,12 @@ describe('wiki', () => {
         `git::ssh://git@github.com/${repo.owner}/${repo.name}.git?ref=${firstSha}`,
       );
       // Always a table, whatever formatter the config names; its other settings count, such as no anchors
-      expect(initial.files[bucketPage]).toMatch(/\| bucket \| Name of the bucket [^|]+\| `string` \| n\/a \| yes \|/);
-      expect(initial.files[bucketPage]).toContain(description);
+      expect(initial.files[bucketPage]).toContain('| bucket | Name of the bucket | `string` | n/a | yes |');
 
       const second = await repo.openPullRequest({
         branch: 'bucket-tags',
         title: 'feat: add tags to the bucket',
-        changes: { 'modules/aws/s3-bucket/tags.tf': mainTf('tags', 'tags'), 'modules/kms/main.tf': null },
+        changes: { 'modules/aws/s3-bucket/tags.tf': renderMainTf('tags', 'tags'), 'modules/kms/main.tf': null },
       });
       await repo.waitForRun(second, 'opened');
       await repo.merge(second);
@@ -82,12 +77,12 @@ describe('wiki', () => {
 
   scenario(
     'explains in the release plan that the wiki is not initialized, and fails the run',
-    { slug: 'no-wiki', files: { 'modules/kms/main.tf': mainTf('key', 'kms') } },
+    { slug: 'no-wiki', files: { 'modules/kms/main.tf': renderMainTf('key', 'kms') } },
     async (repo) => {
       const pullRequest = await repo.openPullRequest({
         branch: 'change-key',
         title: 'fix: name the key input',
-        changes: { 'modules/kms/main.tf': mainTf('key', 'kms-key') },
+        changes: { 'modules/kms/main.tf': renderMainTf('key', 'kms-key') },
       });
       await repo.waitForFailedRun(pullRequest, 'opened');
 

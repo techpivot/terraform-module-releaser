@@ -1,5 +1,5 @@
 import { scenario } from '@/tests/e2e/harness/sandbox-repo';
-import { mainTf } from '@/tests/e2e/harness/terraform';
+import { renderMainTf } from '@/tests/e2e/harness/terraform';
 import { describe, expect } from 'vitest';
 
 describe('first release', () => {
@@ -8,8 +8,8 @@ describe('first release', () => {
     {
       slug: 'first-release',
       files: {
-        'modules/kms/main.tf': mainTf('key', 'kms'),
-        'modules/vpc-endpoint/main.tf': mainTf('endpoint', 'vpc-endpoint'),
+        'modules/kms/main.tf': renderMainTf('key', 'kms'),
+        'modules/vpc-endpoint/main.tf': renderMainTf('endpoint', 'vpc-endpoint'),
       },
       inputs: { 'disable-wiki': true },
     },
@@ -93,7 +93,7 @@ describe('first release', () => {
       const fix = await repo.openPullRequest({
         branch: 'fix-key-input',
         title: 'fix: name the key input',
-        changes: { 'modules/kms/main.tf': mainTf('key', 'kms-key') },
+        changes: { 'modules/kms/main.tf': renderMainTf('key', 'kms-key') },
       });
       const releasedOnce = {
         ...allModules,

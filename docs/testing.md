@@ -73,10 +73,11 @@ organization, commits a workflow that runs the action under test, opens and merg
 comments, tags, releases, and outputs of the action. `npm run test` does not run them: its pattern, `*.test.ts`, does
 not match.
 
-A passing run prints only the test names and totals, like `npm run test`. A failing scenario lists its repository and
-each workflow run, with its duration, under its error. In CI, look in the job log: the annotations show the links of
-passing scenarios too, and GitHub limits how many it displays. Scenarios record these with Vitest's `annotate`, not the
-console, because console output loses track of its test when scenarios run concurrently.
+A passing run prints only the test names and totals, like `npm run test`. A failing scenario writes a report before its
+repository is deleted, so the failure can be understood without it: the error, with what the check expected and what it
+got, each workflow run with its result and duration, the tags, releases, and pull request comments in the repository,
+and the end of the last run's job log. In CI the report is in the job summary of the **E2E** run. Locally it goes to the
+console.
 
 ### What belongs in an end-to-end test
 
@@ -121,7 +122,7 @@ The harness acts as a GitHub App that is installed on the sandbox organization o
 | `E2E_APP_CLIENT_ID`        | The App's client ID, from the App's settings page                                      |
 | `E2E_APP_PRIVATE_KEY_FILE` | Path of the App's private key (`.pem`); or set `E2E_APP_PRIVATE_KEY` to the key itself |
 | `E2E_BUNDLE_DIR`           | Optional: a built action (`action.yml` and `dist/`) to test instead of this checkout   |
-| `E2E_KEEP_REPOS`           | Optional: `true` keeps every repository, not only those of failed scenarios            |
+| `E2E_KEEP_REPOS`           | Optional: `true` keeps every repository instead of deleting it                         |
 | `E2E_ORG`                  | Optional: another sandbox organization                                                 |
 
 To set them up once for the devcontainer, on the host (with the repository inside WSL, that is WSL):
@@ -140,22 +141,27 @@ instructions.
 
 Before the first scenario starts, the global setup (`__tests__/e2e/harness/global-setup.ts`):
 
-- exchanges the credentials for an installation token, then removes the key and its path from the environment, so the
-  test workers only get the token
+- exchanges the credentials for an installation token, then removes the key and its path from the environment that the
+  test workers start with, since they need only the token
 - builds the action from this checkout with the command that `npm run package` runs, into a temporary directory, so
   `dist/` stays as release automation left it, and publishes it to a repository in the sandbox organization
-- deletes `e2e-` repositories in the sandbox organization that are more than three days old, which failed or canceled
-  runs left behind
+- deletes `e2e-` repositories in the sandbox organization that are more than three days old, which canceled runs or
+  `E2E_KEEP_REPOS` left behind
 
 On a pull request, `.github/workflows/e2e.yml` runs the suite as the **E2E** check: the action, the scenarios, and the
 harness all come from that pull request, so a new test proves itself there. The credentials are secrets of the `e2e`
 environment, which only `main` and pull request runs may use. Runs that Dependabot starts read Dependabot secrets with
 the same names instead. It also runs on `main` after a merge.
 
-A failed scenario keeps its repository for three days, so its workflow runs can be inspected; with `E2E_KEEP_REPOS` set
-to `true`, the run prints the link of every repository it kept. Repository names start with `e2e-`, and nothing
-permanent in the sandbox organization may use that prefix. The wiki repositories are the exception: they go back to the
-pool after every scenario, and the next one that gets the repository resets it.
+Every scenario deletes its repository when it ends, pass or fail, after a failed one has written its report. With
+`E2E_KEEP_REPOS` set to `true`, the run keeps them all and prints the link of each. Repository names start with `e2e-`,
+and nothing permanent in the sandbox organization may use that prefix.
+
+The wiki repositories are the exception. A scenario claims a free one by creating the ref `refs/e2e/lease` in it, which
+GitHub refuses when another run has created it first. A claim that a canceled run never gave back runs out after 30
+minutes. Each scenario starts looking at a random repository, so that all of them get used. Once it has one, it starts
+the repository over: it deletes the tags, releases, and branches, makes main a single new commit, and leaves the wiki
+only a home page. When the scenario ends, it gives the repository back.
 
 ## Test Setup (`__tests__/_setup.ts`)
 

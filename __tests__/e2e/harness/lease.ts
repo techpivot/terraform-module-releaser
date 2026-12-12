@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DEFAULT_BRANCH, isRequestError, Repository } from '@/tests/e2e/harness/repository';
 import type { OctokitRestApi } from '@/types';
@@ -15,8 +15,8 @@ const LEASE_REF = 'e2e/lease';
 /** After this long a lease no longer counts: its run was canceled. Well over what a scenario and its cleanup may take. */
 const LEASE_MAX_AGE_MS = 30 * 60_000;
 
-/** How long to wait for a free repository, and how often to look. */
-const ACQUIRE_TIMEOUT_MS = 10 * 60_000;
+/** How long to wait for a free repository, and how often to look. A scenario has 15 minutes in all. */
+const ACQUIRE_TIMEOUT_MS = 5 * 60_000;
 const ACQUIRE_INTERVAL_MS = 10_000;
 
 /** A repository that is leased to the caller. */
@@ -106,18 +106,25 @@ async function tryAcquire(octokit: OctokitRestApi, owner: string, repo: string):
 }
 
 /**
- * Leases one of the repositories with a wiki, waiting for one when all are in use.
+ * Leases one of the repositories with a wiki, waiting for one when all are in use. Each run starts at a random one, so
+ * that they all take turns.
  *
  * @param octokit - The GitHub client
  * @param owner - The sandbox organization
+ * @param start - Index of the repository to try first
  * @returns The lease
  * @throws {Error} When none becomes free in time
  */
-export async function acquireWikiRepository(octokit: OctokitRestApi, owner: string): Promise<Lease> {
+export async function acquireWikiRepository(
+  octokit: OctokitRestApi,
+  owner: string,
+  start = randomInt(WIKI_REPOSITORIES.length),
+): Promise<Lease> {
+  const order = [...WIKI_REPOSITORIES.slice(start), ...WIKI_REPOSITORIES.slice(0, start)];
   const deadline = Date.now() + ACQUIRE_TIMEOUT_MS;
 
   for (;;) {
-    for (const repo of WIKI_REPOSITORIES) {
+    for (const repo of order) {
       const lease = await tryAcquire(octokit, owner, repo);
       if (lease !== undefined) {
         return lease;

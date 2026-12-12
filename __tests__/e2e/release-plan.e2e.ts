@@ -1,5 +1,5 @@
 import { scenario } from '@/tests/e2e/harness/sandbox-repo';
-import { mainTf } from '@/tests/e2e/harness/terraform';
+import { renderMainTf } from '@/tests/e2e/harness/terraform';
 import { describe, expect } from 'vitest';
 
 describe('release plan', () => {
@@ -7,7 +7,7 @@ describe('release plan', () => {
     'follows a pull request through pushes, close, and reopen in a single comment, and releases nothing without a merge',
     {
       slug: 'release-plan',
-      files: { 'modules/kms/main.tf': mainTf('key', 'kms') },
+      files: { 'modules/kms/main.tf': renderMainTf('key', 'kms') },
       inputs: { 'disable-wiki': true, 'hide-no-changes-pr-comment': true },
       tags: ['modules/kms/v1.0.0'],
     },
@@ -20,13 +20,13 @@ describe('release plan', () => {
         branch: 'change-key',
         title: 'Change the key',
         message: 'fix: name the key input',
-        changes: { 'modules/kms/main.tf': mainTf('key', 'kms-key') },
+        changes: { 'modules/kms/main.tf': renderMainTf('key', 'kms-key') },
       });
       await repo.waitForRun(opened, 'opened');
       expect(await repo.getReleasePlan(opened)).toEqual(plan('patch', 'v1.0.1'));
 
       const withFeature = await repo.pushCommit(opened, 'feat: add key rotation', {
-        'modules/kms/rotation.tf': mainTf('rotation', 'yearly'),
+        'modules/kms/rotation.tf': renderMainTf('rotation', 'yearly'),
       });
       await repo.waitForRun(withFeature, 'synchronize');
       expect(await repo.getReleasePlan(withFeature)).toEqual(plan('minor', 'v1.1.0'));
@@ -43,7 +43,7 @@ describe('release plan', () => {
 
       // With nothing left to release, the comment is updated and minimized
       const undone = await repo.pushCommit(withFeature, 'fix: undo everything', {
-        'modules/kms/main.tf': mainTf('key', 'kms'),
+        'modules/kms/main.tf': renderMainTf('key', 'kms'),
         'modules/kms/rotation.tf': null,
       });
       expect(await repo.waitForRun(undone, 'synchronize')).toMatchObject({ 'changed-module-names': [] });
@@ -56,7 +56,7 @@ describe('release plan', () => {
     'tells in the log which permission is missing when the token can only read',
     {
       slug: 'read-only-token',
-      files: { 'modules/kms/main.tf': mainTf('key', 'kms') },
+      files: { 'modules/kms/main.tf': renderMainTf('key', 'kms') },
       inputs: { 'disable-wiki': true },
       permissions: 'read',
     },
@@ -64,7 +64,7 @@ describe('release plan', () => {
       const pullRequest = await repo.openPullRequest({
         branch: 'change-key',
         title: 'fix: name the key input',
-        changes: { 'modules/kms/main.tf': mainTf('key', 'kms-key') },
+        changes: { 'modules/kms/main.tf': renderMainTf('key', 'kms-key') },
       });
 
       expect(await repo.waitForFailedRun(pullRequest, 'opened')).toEqual([

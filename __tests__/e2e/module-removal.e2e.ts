@@ -1,5 +1,5 @@
 import { scenario } from '@/tests/e2e/harness/sandbox-repo';
-import { mainTf } from '@/tests/e2e/harness/terraform';
+import { renderMainTf } from '@/tests/e2e/harness/terraform';
 import { describe, expect } from 'vitest';
 
 describe('module removal', () => {
@@ -8,8 +8,8 @@ describe('module removal', () => {
     {
       slug: 'module-removal',
       files: {
-        'modules/kms/main.tf': mainTf('key', 'kms'),
-        'modules/vpc-endpoint/main.tf': mainTf('endpoint', 'vpc-endpoint'),
+        'modules/kms/main.tf': renderMainTf('key', 'kms'),
+        'modules/vpc-endpoint/main.tf': renderMainTf('endpoint', 'vpc-endpoint'),
       },
       inputs: { 'disable-wiki': true },
     },
@@ -17,7 +17,7 @@ describe('module removal', () => {
       const release = await repo.openPullRequest({
         branch: 'feat-key',
         title: 'feat: change the key',
-        changes: { 'modules/kms/main.tf': mainTf('key', 'kms-key') },
+        changes: { 'modules/kms/main.tf': renderMainTf('key', 'kms-key') },
       });
       await repo.waitForRun(release, 'opened');
       await repo.merge(release);

@@ -43,7 +43,7 @@ describe('e2e/harness/lease', () => {
     it('should take the first repository without a lease', async () => {
       const octokit = fakeGitHub({ 'wiki-1': 1 });
 
-      expect(await acquireWikiRepository(octokit, 'sandbox')).toEqual({ repo: 'wiki-2', sha: 'new' });
+      expect(await acquireWikiRepository(octokit, 'sandbox', 0)).toEqual({ repo: 'wiki-2', sha: 'new' });
       expect(octokit.rest.git.createRef).toHaveBeenCalledExactlyOnceWith({
         owner: 'sandbox',
         repo: 'wiki-2',
@@ -53,19 +53,35 @@ describe('e2e/harness/lease', () => {
     });
 
     it('should move on when another run gets the lease first', async () => {
-      expect(await acquireWikiRepository(fakeGitHub({}, { loseRace: 'wiki-1' }), 'sandbox')).toMatchObject({
+      expect(await acquireWikiRepository(fakeGitHub({}, { loseRace: 'wiki-1' }), 'sandbox', 0)).toMatchObject({
         repo: 'wiki-2',
       });
       expect(
-        await acquireWikiRepository(fakeGitHub({ 'wiki-1': 60 }, { loseRace: 'wiki-1' }), 'sandbox'),
+        await acquireWikiRepository(fakeGitHub({ 'wiki-1': 60 }, { loseRace: 'wiki-1' }), 'sandbox', 0),
       ).toMatchObject({ repo: 'wiki-2' });
+    });
+
+    it('should start at the given repository and wrap around', async () => {
+      expect(await acquireWikiRepository(fakeGitHub({}), 'sandbox', 2)).toMatchObject({ repo: 'wiki-3' });
+      expect(await acquireWikiRepository(fakeGitHub({ 'wiki-4': 1, 'wiki-5': 1 }), 'sandbox', 3)).toMatchObject({
+        repo: 'wiki-1',
+      });
+    });
+
+    it('should start at a random repository when not told where', async () => {
+      const starts = new Set<string>();
+      for (let attempt = 0; attempt < 50 && starts.size < 2; attempt++) {
+        starts.add((await acquireWikiRepository(fakeGitHub({}), 'sandbox')).repo);
+      }
+
+      expect(starts.size).toBe(2);
     });
 
     it('should take over the lease of a run that was canceled, without forcing', async () => {
       const ages = Object.fromEntries(WIKI_REPOSITORIES.map((repo) => [repo, repo === 'wiki-3' ? 60 : 1]));
       const octokit = fakeGitHub(ages);
 
-      expect(await acquireWikiRepository(octokit, 'sandbox')).toEqual({ repo: 'wiki-3', sha: 'new' });
+      expect(await acquireWikiRepository(octokit, 'sandbox', 0)).toEqual({ repo: 'wiki-3', sha: 'new' });
       expect(octokit.rest.git.updateRef).toHaveBeenCalledExactlyOnceWith({
         owner: 'sandbox',
         repo: 'wiki-3',

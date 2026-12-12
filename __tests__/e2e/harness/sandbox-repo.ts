@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -13,6 +13,7 @@ import {
 import { acquireWikiRepository, type Lease, releaseWikiRepository } from '@/tests/e2e/harness/lease';
 import { createOctokit } from '@/tests/e2e/harness/octokit';
 import { type ActionOutputs, parseErrors, parseOutputs } from '@/tests/e2e/harness/outputs';
+import { publishReport, type RepositoryState, type RunRecord, renderFailureReport } from '@/tests/e2e/harness/report';
 import {
   createThrowawayRepository,
   DEFAULT_BRANCH,
@@ -30,7 +31,7 @@ import {
 import type { OctokitRestApi } from '@/types';
 import { PR_RELEASE_COMMENT_MARKER, PR_SUMMARY_MARKER } from '@/utils/constants';
 import type { RestEndpointMethodTypes } from '@octokit/plugin-rest-endpoint-methods';
-import { inject, it } from 'vitest';
+import { inject, it, type TestError } from 'vitest';
 
 const execFileAsync = promisify(execFile);
 
@@ -45,6 +46,9 @@ const MERGE_ATTEMPTS = 5;
 
 /** How many times to try reading a job log, which GitHub may serve only a moment after the run has completed. */
 const LOG_ATTEMPTS = 5;
+
+/** The branch of a wiki, the one the action checks out and pushes to. */
+const WIKI_BRANCH = 'master';
 
 /** The comments of a pull request, through GraphQL because REST does not say whether a comment is minimized. */
 const COMMENTS_QUERY = `
@@ -107,13 +111,6 @@ export interface SandboxRepoOptions extends WorkflowOptions {
   wiki?: boolean;
 }
 
-/**
- * Records a link or a fact of a scenario, such as its repository. Vitest shows it under the test when the test fails,
- * and the GitHub Actions reporter turns it into an annotation. Unlike console output, it stays with its own test when
- * scenarios run concurrently.
- */
-export type ScenarioNote = (message: string, type: string) => Promise<unknown>;
-
 /** Options of {@link SandboxRepo.openPullRequest}. */
 export interface OpenPullRequestOptions {
   /** Name of the new branch. */
@@ -131,11 +128,17 @@ export interface OpenPullRequestOptions {
  * the harness; comments, tags, and releases by the action, in workflow runs that the harness waits for.
  */
 export class SandboxRepo extends Repository {
+  /** The workflow runs the scenario waited for, oldest first, for its failure report. */
+  private readonly runs: RunRecord[] = [];
+  /** The job log of the latest of those runs that GitHub served. */
+  private lastLog?: { label: string; log: string };
+  /** The scenario's pull requests, by number. */
+  private readonly pullRequestNumbers: number[] = [];
+
   private constructor(
     octokit: OctokitRestApi,
     owner: string,
     name: string,
-    private readonly note: ScenarioNote,
     private readonly lease?: Lease,
   ) {
     super(octokit, owner, name);
@@ -151,14 +154,12 @@ export class SandboxRepo extends Repository {
    * workflow and the scenario's files, nothing else.
    *
    * @param options - What the repository starts with
-   * @param note - Records the repository and its workflow runs for the test's report
    * @param onAcquired - Receives the repository before it is set up, so that it can be disposed of if that fails
    * @returns The repository
    * @throws {Error} When the repository cannot be created or set up
    */
   static async create(
     { slug, files, inputs, permissions, tags = [], wiki = false }: SandboxRepoOptions,
-    note: ScenarioNote,
     onAcquired: (repo: SandboxRepo) => void,
   ): Promise<SandboxRepo> {
     const { org, token, actionRef } = inject('e2e');
@@ -166,11 +167,10 @@ export class SandboxRepo extends Repository {
 
     const lease = wiki ? await acquireWikiRepository(octokit, org) : undefined;
     const name = lease?.repo ?? (await createThrowawayRepository(octokit, org, slug));
-    const repo = new SandboxRepo(octokit, org, name, note, lease);
+    const repo = new SandboxRepo(octokit, org, name, lease);
     onAcquired(repo);
 
     try {
-      await note(repo.url, 'repository');
       if (wiki) {
         await repo.reset();
       } else {
@@ -185,7 +185,7 @@ export class SandboxRepo extends Repository {
         await octokit.rest.git.createRef({ ...repo.target, ref: `refs/tags/${tag}`, sha });
       }
     } catch (error) {
-      throw new Error(`Could not set up ${repo.url}`, { cause: error });
+      throw new Error(`Could not set up ${repo.name}`, { cause: error });
     }
 
     return repo;
@@ -224,7 +224,10 @@ export class SandboxRepo extends Repository {
     }
   }
 
-  /** Removes what an earlier scenario left in a leased repository: its runs, releases, tags, and branches. */
+  /**
+   * Removes what an earlier scenario left in a leased repository: its runs, releases, tags, branches, and wiki pages.
+   * Main starts over when the scenario's files are committed.
+   */
   private async reset(): Promise<void> {
     const { octokit, target } = this;
 
@@ -240,6 +243,42 @@ export class SandboxRepo extends Repository {
         // Closes the branch's pull request as well, which starts one more run
         await octokit.rest.git.deleteRef({ ...target, ref: `heads/${name}` });
       }
+    }
+    await this.resetWiki();
+  }
+
+  /** Starts the wiki over with only a home page, through Git: the GitHub API does not reach a wiki. */
+  private async resetWiki(): Promise<void> {
+    const credentials = Buffer.from(`x-access-token:${inject('e2e').token}`).toString('base64');
+    const env = {
+      ...process.env,
+      // Without the developer's own Git settings, such as commit signing, and without prompts
+      GIT_CONFIG_GLOBAL: devNull,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_TERMINAL_PROMPT: '0',
+      // Through the environment, so that no error message shows the token: those show the command line
+      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+      GIT_CONFIG_VALUE_0: `Authorization: Basic ${credentials}`,
+      GIT_AUTHOR_NAME: 'e2e',
+      GIT_AUTHOR_EMAIL: 'e2e@example.invalid',
+      GIT_COMMITTER_NAME: 'e2e',
+      GIT_COMMITTER_EMAIL: 'e2e@example.invalid',
+    };
+
+    const dir = await mkdtemp(join(tmpdir(), 'tmr-e2e-wiki-'));
+    try {
+      await writeFile(join(dir, 'Home.md'), `# ${this.name}\n`);
+      for (const args of [
+        ['init', '--quiet', `--initial-branch=${WIKI_BRANCH}`],
+        ['add', 'Home.md'],
+        ['commit', '--quiet', '--message=Start over'],
+        ['push', '--quiet', '--force', `${this.url}.wiki.git`, WIKI_BRANCH],
+      ]) {
+        await execFileAsync('git', args, { cwd: dir, env });
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   }
 
@@ -257,6 +296,7 @@ export class SandboxRepo extends Repository {
       base: DEFAULT_BRANCH,
       title,
     });
+    this.pullRequestNumbers.push(data.number);
 
     return { number: data.number, title, branch, headSha };
   }
@@ -347,9 +387,8 @@ export class SandboxRepo extends Repository {
       }
 
       if (Date.now() > deadline) {
-        throw new Error(
-          `Gave up waiting for the ${action} run of ${this.url}/pull/${pullRequest.number}: ${run?.html_url ?? 'it never started'}`,
-        );
+        const state = run === undefined ? 'it never started' : `attempt ${run.run_attempt ?? 1} was ${run.status}`;
+        throw new Error(`Gave up waiting for the ${action} run of #${pullRequest.number}: ${state}`);
       }
       await sleep(POLL_INTERVAL_MS);
     }
@@ -374,12 +413,29 @@ export class SandboxRepo extends Repository {
     const run = await this.waitForAttempt(pullRequest, action, attempt);
     const seconds = Math.round((Date.parse(run.updated_at) - Date.parse(run.run_started_at ?? run.created_at)) / 1000);
     const label = `${action} #${pullRequest.number}${attempt > 1 ? `, attempt ${attempt}` : ''}`;
-    await this.note(`${label}: ${run.conclusion} after ${seconds}s, ${run.html_url}`, 'workflow run');
+    this.runs.push({ label, conclusion: run.conclusion ?? 'unknown', seconds });
     if (run.conclusion !== conclusion) {
-      throw new Error(`The run for ${label} ended with ${run.conclusion}, not ${conclusion}: ${run.html_url}`);
+      // For the failure report, which shows why the run failed; the error says what went wrong even without it
+      await this.keepLog(run, label).catch(() => undefined);
+      throw new Error(`The run for ${label} ended with ${run.conclusion}, not ${conclusion}`);
     }
 
-    return this.getLog(run);
+    return this.keepLog(run, label);
+  }
+
+  /**
+   * Reads the log of a completed run's only job, and keeps it for the failure report.
+   *
+   * @param run - The run
+   * @param label - What started the run
+   * @returns The log
+   * @throws {Error} When the log cannot be read
+   */
+  private async keepLog(run: WorkflowRun, label: string): Promise<string> {
+    const log = await this.getLog(run);
+    this.lastLog = { label, log };
+
+    return log;
   }
 
   /**
@@ -393,7 +449,7 @@ export class SandboxRepo extends Repository {
     const { data } = await this.octokit.rest.actions.listJobsForWorkflowRun({ ...this.target, run_id: run.id });
     const [job] = data.jobs;
     if (job === undefined) {
-      throw new Error(`No job in ${run.html_url}`);
+      throw new Error(`No job in workflow run ${run.id}`);
     }
 
     for (let attempt = 1; ; attempt++) {
@@ -464,17 +520,26 @@ export class SandboxRepo extends Repository {
    * @throws {Error} When there is no such comment, or more than one
    */
   private async getComment(pullRequest: PullRequest, marker: string): Promise<PullRequestComment> {
-    const { repository } = await this.octokit.graphql<{
-      repository: { pullRequest: { comments: { nodes: PullRequestComment[] } } };
-    }>(COMMENTS_QUERY, { ...this.target, number: pullRequest.number });
-    const comments = repository.pullRequest.comments.nodes.filter(({ body }) => hasMarkerLine(body, marker));
+    const comments = (await this.listComments(pullRequest.number)).filter(({ body }) => hasMarkerLine(body, marker));
     if (comments.length !== 1) {
-      throw new Error(
-        `Expected 1 comment with ${marker} on ${this.url}/pull/${pullRequest.number}, found ${comments.length}`,
-      );
+      throw new Error(`Expected 1 comment with ${marker} on #${pullRequest.number}, found ${comments.length}`);
     }
 
     return comments[0];
+  }
+
+  /**
+   * Lists the comments on a pull request.
+   *
+   * @param number - The pull request's number
+   * @returns The comments, oldest first
+   */
+  private async listComments(number: number): Promise<PullRequestComment[]> {
+    const { repository } = await this.octokit.graphql<{
+      repository: { pullRequest: { comments: { nodes: PullRequestComment[] } } };
+    }>(COMMENTS_QUERY, { ...this.target, number });
+
+    return repository.pullRequest.comments.nodes;
   }
 
   /**
@@ -603,10 +668,41 @@ export class SandboxRepo extends Repository {
   }
 
   /**
-   * Ends the scenario's use of the repository: one with a wiki goes back for other scenarios, any other is deleted, or
-   * kept for inspection.
+   * Reports a failed scenario: why it failed, the workflow runs it waited for, and what the repository holds now. A
+   * person can follow it without the repository, which is gone by the time they read it.
    *
-   * @param keep - Keep the repository
+   * @param name - The scenario's full name
+   * @param errors - Why it failed
+   * @returns Markdown
+   */
+  async generateFailureReport(name: string, errors: readonly TestError[]): Promise<string> {
+    const read = async <T>(value: () => Promise<T>): Promise<T | Error> => {
+      try {
+        return await value();
+      } catch (error) {
+        return error instanceof Error ? error : new Error(String(error));
+      }
+    };
+    const state: RepositoryState = {
+      tags: await read(() => this.listTags()),
+      releases: await read(() => this.listReleases()),
+      comments: await read(async () => {
+        const comments: Record<number, string[]> = {};
+        for (const number of this.pullRequestNumbers) {
+          comments[number] = (await this.listComments(number)).map(({ body }) => body);
+        }
+        return comments;
+      }),
+    };
+
+    return renderFailureReport({ name, repository: this.name, errors, runs: this.runs, state, lastLog: this.lastLog });
+  }
+
+  /**
+   * Ends the scenario's use of the repository: one with a wiki goes back for other scenarios, any other is deleted
+   * unless kept.
+   *
+   * @param keep - Keep the repository, to look into it after the run
    */
   async dispose(keep: boolean): Promise<void> {
     if (this.lease !== undefined) {
@@ -620,22 +716,33 @@ export class SandboxRepo extends Repository {
 }
 
 /**
- * Declares an end-to-end scenario: a test with a sandbox repository of its own. The repository is deleted when the test
- * passes, and kept for inspection when it fails or `E2E_KEEP_REPOS` is `true`. One with a wiki is always given back.
+ * Declares an end-to-end scenario: a test with a sandbox repository of its own. When the test fails, a report of what
+ * happened goes to the job summary first (the console outside GitHub Actions). Then the repository is deleted, pass or
+ * fail, unless `E2E_KEEP_REPOS` is `true`; one with a wiki is given back instead.
  *
  * @param name - Name of the test
  * @param options - What the repository starts with
  * @param body - The scenario
  */
 export function scenario(name: string, options: SandboxRepoOptions, body: (repo: SandboxRepo) => Promise<void>): void {
-  it(name, async ({ annotate, onTestFinished }) => {
+  it(name, async ({ onTestFinished }) => {
     // Registered first: Vitest ignores it once the test has timed out, which can happen while the repository is set up
     let acquired: SandboxRepo | undefined;
     onTestFinished(async ({ task }) => {
-      await acquired?.dispose(task.result?.state === 'fail' || inject('e2e').keepRepos);
+      if (acquired === undefined) {
+        return;
+      }
+
+      try {
+        if (task.result?.state === 'fail') {
+          await publishReport(await acquired.generateFailureReport(task.fullTestName, task.result.errors ?? []));
+        }
+      } finally {
+        await acquired.dispose(inject('e2e').keepRepos);
+      }
     });
 
-    const repo = await SandboxRepo.create(options, annotate, (created) => {
+    const repo = await SandboxRepo.create(options, (created) => {
       acquired = created;
     });
     await body(repo);

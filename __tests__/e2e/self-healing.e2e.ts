@@ -1,5 +1,5 @@
 import { scenario } from '@/tests/e2e/harness/sandbox-repo';
-import { mainTf } from '@/tests/e2e/harness/terraform';
+import { renderMainTf } from '@/tests/e2e/harness/terraform';
 import { describe, expect } from 'vitest';
 
 describe('self-healing', () => {
@@ -7,14 +7,14 @@ describe('self-healing', () => {
     're-running a merged pull request restores what is missing and leaves everything else alone',
     {
       slug: 'self-healing',
-      files: { 'modules/kms/main.tf': mainTf('key', 'kms') },
+      files: { 'modules/kms/main.tf': renderMainTf('key', 'kms') },
       inputs: { 'disable-wiki': true },
     },
     async (repo) => {
       const first = await repo.openPullRequest({
         branch: 'feat-key',
         title: 'feat: change the key',
-        changes: { 'modules/kms/main.tf': mainTf('key', 'kms-key') },
+        changes: { 'modules/kms/main.tf': renderMainTf('key', 'kms-key') },
       });
       await repo.waitForRun(first, 'opened');
       await repo.merge(first);
@@ -38,7 +38,7 @@ describe('self-healing', () => {
       const second = await repo.openPullRequest({
         branch: 'feat-vpc-endpoint',
         title: 'feat: add the VPC endpoint',
-        changes: { 'modules/vpc-endpoint/main.tf': mainTf('endpoint', 'vpc-endpoint') },
+        changes: { 'modules/vpc-endpoint/main.tf': renderMainTf('endpoint', 'vpc-endpoint') },
       });
       await repo.waitForRun(second, 'opened');
       await repo.merge(second);

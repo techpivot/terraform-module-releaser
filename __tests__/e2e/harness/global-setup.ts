@@ -20,7 +20,7 @@ export interface E2EContext {
   token: string;
   /** What a workflow's `uses:` names to run the action under test. */
   actionRef: string;
-  /** Keep every repository, not only those of failed scenarios. */
+  /** Keep every repository instead of deleting it, to look into it after the run. */
   keepRepos: boolean;
 }
 
@@ -34,13 +34,13 @@ declare module 'vitest' {
  * Prepares the end-to-end run once, before any scenario starts.
  *
  * - Builds the action from this checkout, unless `E2E_BUNDLE_DIR` names a bundle to test instead
- * - Exchanges the App credentials for an installation token, then removes the key from the environment: the test
- *   workers start after this and inherit the environment, so scenarios only ever hold the token
- * - Deletes the throwaway repositories that failed or canceled runs left behind days ago
+ * - Exchanges the App credentials for an installation token, then removes the key from the environment, which the test
+ *   workers start with: scenarios need only the token
+ * - Deletes the throwaway repositories that canceled runs left behind days ago
  * - Publishes the action as a repository of its own, which the workflow of every scenario uses
  *
  * @param project - The Vitest project, which carries the context to the scenarios
- * @returns The teardown, which deletes the action's repository, unless a scenario's repository that uses it is kept
+ * @returns The teardown, which deletes the action's repository unless `E2E_KEEP_REPOS` keeps every repository
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   const env = process.env;
@@ -77,7 +77,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   project.provide('e2e', { org, token, actionRef: action.ref, keepRepos });
 
   return async () => {
-    if (keepRepos || project.vitest.state.getCountOfFailedTests() > 0) {
+    if (keepRepos) {
       console.info(`${action.repository.url} kept for the repositories that use it`);
     } else {
       await action.repository.delete();

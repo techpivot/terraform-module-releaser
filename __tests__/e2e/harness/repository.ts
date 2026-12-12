@@ -10,7 +10,10 @@ export const DEFAULT_BRANCH = 'main';
 /** Marks a repository as disposable; nothing permanent in the sandbox organization may use it. */
 const THROWAWAY_PREFIX = 'e2e-';
 
-/** How long a throwaway repository that a failed or canceled run left behind stays available for inspection. */
+/**
+ * How old a throwaway repository has to be before a later run deletes it. Scenarios delete their own, so only canceled
+ * runs, and `E2E_KEEP_REPOS`, leave any behind.
+ */
 const LEFTOVER_MAX_AGE_MS = 3 * 24 * 60 * 60_000;
 
 /** A file's new content, or `null` to delete the file. Text is committed as UTF-8; bytes are committed as they are. */
@@ -108,35 +111,34 @@ export class Repository {
   /**
    * Creates a commit, without moving a branch to it.
    *
-   * @param parentSha - The parent commit
+   * @param parentSha - The parent commit, which keeps its other files; without one, the commit starts a new history and
+   *   holds only the given files
    * @param message - The commit message
    * @param changes - The file changes
-   * @param keepFiles - Whether the parent's other files stay; otherwise the commit holds only the given files
    * @returns SHA of the new commit
    */
-  private async createCommit(
-    parentSha: string,
-    message: string,
-    changes: FileChanges,
-    keepFiles: boolean,
-  ): Promise<string> {
+  private async createCommit(parentSha: string | undefined, message: string, changes: FileChanges): Promise<string> {
     // One request at a time, as GitHub asks of API clients
     const tree: TreeEntry[] = [];
     for (const [path, content] of Object.entries(changes)) {
       tree.push(await this.toTreeEntry(path, content));
     }
 
-    const { data: parent } = await this.octokit.rest.git.getCommit({ ...this.target, commit_sha: parentSha });
+    let baseTree: string | undefined;
+    if (parentSha !== undefined) {
+      const { data: parent } = await this.octokit.rest.git.getCommit({ ...this.target, commit_sha: parentSha });
+      baseTree = parent.tree.sha;
+    }
     const { data: newTree } = await this.octokit.rest.git.createTree({
       ...this.target,
       tree,
-      ...(keepFiles ? { base_tree: parent.tree.sha } : {}),
+      ...(baseTree === undefined ? {} : { base_tree: baseTree }),
     });
     const { data: commit } = await this.octokit.rest.git.createCommit({
       ...this.target,
       message,
       tree: newTree.sha,
-      parents: [parentSha],
+      parents: parentSha === undefined ? [] : [parentSha],
     });
 
     return commit.sha;
@@ -157,7 +159,7 @@ export class Repository {
       throw new Error(`No ${DEFAULT_BRANCH} branch in ${this.url}`);
     }
 
-    const sha = await this.createCommit(parentSha, message, changes, true);
+    const sha = await this.createCommit(parentSha, message, changes);
     if (branchSha === undefined) {
       await this.octokit.rest.git.createRef({ ...this.target, ref: `refs/heads/${branch}`, sha });
     } else {
@@ -168,20 +170,19 @@ export class Repository {
   }
 
   /**
-   * Commits to main so that it holds the given files and no others.
+   * Starts main over with one commit that holds the given files and no others, and no history before it.
    *
    * @param message - The commit message
    * @param files - The files
    * @returns SHA of the new commit
    */
   async replaceFiles(message: string, files: FileChanges): Promise<string> {
-    const parentSha = await this.getBranchSha(DEFAULT_BRANCH);
-    if (parentSha === undefined) {
+    if ((await this.getBranchSha(DEFAULT_BRANCH)) === undefined) {
       throw new Error(`No ${DEFAULT_BRANCH} branch in ${this.url}`);
     }
 
-    const sha = await this.createCommit(parentSha, message, files, false);
-    await this.octokit.rest.git.updateRef({ ...this.target, ref: `heads/${DEFAULT_BRANCH}`, sha });
+    const sha = await this.createCommit(undefined, message, files);
+    await this.octokit.rest.git.updateRef({ ...this.target, ref: `heads/${DEFAULT_BRANCH}`, sha, force: true });
     return sha;
   }
 

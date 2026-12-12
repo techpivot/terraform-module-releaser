@@ -5,6 +5,6 @@
  * @param input - What the resource holds; change it to change the module
  * @returns The file's content
  */
-export function mainTf(resource: string, input: string): string {
+export function renderMainTf(resource: string, input: string): string {
   return `resource "terraform_data" "${resource}" {\n  input = "${input}"\n}\n`;
 }

@@ -1,5 +1,5 @@
 import { scenario } from '@/tests/e2e/harness/sandbox-repo';
-import { mainTf } from '@/tests/e2e/harness/terraform';
+import { renderMainTf } from '@/tests/e2e/harness/terraform';
 import { describe, expect } from 'vitest';
 
 describe('inputs', () => {
@@ -8,12 +8,12 @@ describe('inputs', () => {
     {
       slug: 'inputs',
       files: {
-        'modules/kms/main.tf': mainTf('key', 'kms'),
-        'modules/kms/examples/basic/main.tf': mainTf('example', 'kms'),
+        'modules/kms/main.tf': renderMainTf('key', 'kms'),
+        'modules/kms/examples/basic/main.tf': renderMainTf('example', 'kms'),
         'modules/kms/README.md': '# KMS\n',
-        'modules/s3/main.tf': mainTf('bucket', 's3'),
-        'modules/vpc-endpoint/main.tf': mainTf('endpoint', 'vpc-endpoint'),
-        'modules/zoo/main.tf': mainTf('zoo', 'zoo'),
+        'modules/s3/main.tf': renderMainTf('bucket', 's3'),
+        'modules/vpc-endpoint/main.tf': renderMainTf('endpoint', 'vpc-endpoint'),
+        'modules/zoo/main.tf': renderMainTf('zoo', 'zoo'),
       },
       inputs: {
         'analyze-pr-title': true,
@@ -40,7 +40,10 @@ describe('inputs', () => {
         branch: 'rename-key',
         title: 'feat!: rename the key',
         message: 'fix: rename the key',
-        changes: { 'modules/kms/main.tf': mainTf('main', 'kms'), 'modules/s3/notes.txt': 'Not part of the module\n' },
+        changes: {
+          'modules/kms/main.tf': renderMainTf('main', 'kms'),
+          'modules/s3/notes.txt': 'Not part of the module\n',
+        },
       });
       const expected = {
         'changed-module-names': ['modules-kms', 'modules-vpc-endpoint'],
