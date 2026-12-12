@@ -138,10 +138,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Installed as a binary rather than via a GitHub Action. gitleaks-action is the paid product — the
-      # CLI is not — and it gates on GITLEAKS_LICENSE *before* scanning; since secrets are never exposed
-      # to workflows triggered from forked pull requests, that gate fails every external contribution with
-      # an error the contributor cannot fix. The CLI needs no license, so forks scan exactly like branches.
+      # Installed as a binary, because gitleaks-action needs a paid license and the CLI does not.
       - name: Install gitleaks
         id: install-gitleaks
         run: |

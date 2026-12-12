@@ -6,7 +6,7 @@
     "source=${localWorkspaceFolderBasename}-node_modules,target=${containerWorkspaceFolder}/node_modules,type=volume",
     "source=${localWorkspaceFolderBasename}-npm-cache,target=/home/node/.npm,type=volume"
   ],
-  "initializeCommand": "(umask 077 && rm -f .devcontainer/.github-token && gh auth token --hostname github.com > .devcontainer/.github-token) || exit 0",
+  "initializeCommand": "(umask 077; rm -f .devcontainer/.github-token .devcontainer/.e2e-app-key.pem; cp \"$HOME/.config/terraform-module-releaser/e2e-app-key.pem\" .devcontainer/.e2e-app-key.pem 2>/dev/null; gh auth token --hostname github.com > .devcontainer/.github-token) || exit 0",
   "postCreateCommand": "./.devcontainer/postCreateCommand.bash",
   "customizations": {
     "codespaces": {
@@ -49,9 +49,11 @@
     }
   },
   "containerEnv": {
-    "GITHUB_TOKEN_FILE": "${containerWorkspaceFolder}/.devcontainer/.github-token"
+    "GITHUB_TOKEN_FILE": "${containerWorkspaceFolder}/.devcontainer/.github-token",
+    "E2E_APP_PRIVATE_KEY_FILE": "${containerWorkspaceFolder}/.devcontainer/.e2e-app-key.pem"
   },
   "remoteEnv": {
-    "GITHUB_TOKEN": "${localEnv:GITHUB_TOKEN}"
+    "GITHUB_TOKEN": "${localEnv:GITHUB_TOKEN}",
+    "E2E_APP_CLIENT_ID": "${localEnv:E2E_APP_CLIENT_ID}"
   }
 }

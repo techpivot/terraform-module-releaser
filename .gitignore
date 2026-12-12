@@ -110,3 +110,6 @@ settings.local.json
 
 # GitHub token handed from the host to the devcontainer (initializeCommand in .devcontainer/devcontainer.json)
 .devcontainer/.github-token
+
+# Private key of the end-to-end tests' GitHub App, handed over the same way
+.devcontainer/.e2e-app-key.pem
