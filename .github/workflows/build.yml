@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  # Proves that the action still bundles. Nothing else does for a pull request from a fork, where E2E cannot run: tsc and
-  # Vitest never load the bundler (see the TypeScript note in docs/development.md).
+  # Proves that the action still bundles. Nothing else does for an outside contributor until the E2E run is
+  # approved: tsc and Vitest never load the bundler (see the TypeScript note in docs/development.md).
   bundle:
     name: Bundle
     runs-on: ubuntu-latest

@@ -25,5 +25,5 @@ GitHub, Git, or terraform-docs really behaves: see
 That includes `harness/` and the workflow (`.github/workflows/e2e.yml`): a change to either takes effect in the pull
 request that makes it, not after the merge. A harness change affects every scenario, so check the whole suite.
 
-The check is skipped on pull requests from forks, because GitHub gives them no credentials. A maintainer can run the
-suite for those from a branch of this repository, after reviewing the code.
+On an outside contributor's pull request, the check waits until a maintainer has read the code and approved the run. Its
+workflow, `.github/workflows/e2e-contributors.yml`, always comes from `main`.

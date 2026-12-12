@@ -53,7 +53,7 @@ describe('release plan', () => {
   );
 
   scenario(
-    'tells in the log which permission is missing when the token can only read, as in a pull request from a fork',
+    'tells in the log which permission is missing when the token can only read',
     {
       slug: 'read-only-token',
       files: { 'modules/kms/main.tf': mainTf('key', 'kms') },
