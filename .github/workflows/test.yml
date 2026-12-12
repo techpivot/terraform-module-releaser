@@ -51,23 +51,20 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      # Note: SonarQube requires the results from tests to get the coverage report. Runs when GitHub gives
-      # the run the secrets: on main and on branches of this repository.
+      # Note: SonarQube requires the results from tests to get the coverage report.
       - name: SonarQube Scan
         id: sonarqube
-        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   # Publishes line coverage to GitHub Code Quality, which compares each pull request against the default branch.
   # It is a separate job so that `code-quality: write` is held only by a job that runs no repository code or
-  # third-party dependencies. Runs when the token may write: on main and on branches of this repository.
+  # third-party dependencies.
   coverage:
     name: Coverage
     runs-on: ubuntu-latest
     needs: unit
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     permissions:
       contents: read
       code-quality: write
@@ -87,8 +84,7 @@ jobs:
           language: TypeScript
           label: code-coverage/vitest
 
-  # Aggregate gate, like "Lint" in lint.yml: one check that says whether the tests passed. Coverage may be skipped
-  # when its token cannot write; the unit tests may not.
+  # One check that says whether all test jobs passed.
   test:
     name: Test
     runs-on: ubuntu-latest

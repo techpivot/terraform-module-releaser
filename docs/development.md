@@ -198,9 +198,8 @@ wrapper turns it into a hard failure, and `lint.yml` installs it.
 [gitleaks](https://github.com/gitleaks/gitleaks) runs as a CI-only step in `lint.yml`, not as part of `npm run lint` —
 contributors never need the binary. Two deliberate choices:
 
-- **The CLI, not `gitleaks-action`.** The action gates on a `GITLEAKS_LICENSE` for organization-owned repositories and
-  checks it _before_ scanning. Secrets are never exposed to workflows triggered from forked pull requests, so that gate
-  fails every external contribution with an error the contributor cannot fix. The CLI needs no license.
+- **The CLI, not `gitleaks-action`.** The action gates on a `GITLEAKS_LICENSE` for organization-owned repositories. The
+  CLI needs no license.
 - **`gitleaks dir .`, scanning the whole working tree.** The action scans only a pull request's own commit range, so a
   secret already on `main` would stop being reported. Scanning the tree keeps CI red until it is removed.
 

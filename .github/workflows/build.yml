@@ -9,8 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  # Proves that the action still bundles, without needing any secrets: tsc and Vitest never load the bundler (see the
-  # TypeScript note in docs/development.md).
+  # Proves that the action still bundles: tsc and Vitest never load the bundler.
   bundle:
     name: Bundle
     runs-on: ubuntu-latest
