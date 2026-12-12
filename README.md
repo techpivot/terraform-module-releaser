@@ -5,7 +5,8 @@ documentation.</b></sup>
 
 [![Latest GitHub Release](https://img.shields.io/github/release/techpivot/terraform-module-releaser.svg?style=flat)][1]
 [![GitHub Marketplace](https://img.shields.io/badge/marketplace-terraform--module--releaser-blue?logo=github&style=flat)][2]
-![CI](https://github.com/techpivot/terraform-module-releaser/actions/workflows/ci.yml/badge.svg?event=pull_request)
+[![Test](https://github.com/techpivot/terraform-module-releaser/actions/workflows/test.yml/badge.svg)][6]
+[![E2E](https://github.com/techpivot/terraform-module-releaser/actions/workflows/e2e.yml/badge.svg)][7]
 [![Lint](https://github.com/techpivot/terraform-module-releaser/actions/workflows/lint.yml/badge.svg)][3]
 [![CodeQL](https://github.com/techpivot/terraform-module-releaser/actions/workflows/codeql.yml/badge.svg)][4]
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=terraform-module-releaser&metric=alert_status)][5]
@@ -16,28 +17,30 @@ documentation.</b></sup>
 [3]: https://github.com/techpivot/terraform-module-releaser/actions/workflows/lint.yml
 [4]: https://github.com/techpivot/terraform-module-releaser/actions/workflows/codeql.yml
 [5]: https://sonarcloud.io/summary/new_code?id=terraform-module-releaser
+[6]: https://github.com/techpivot/terraform-module-releaser/actions/workflows/test.yml
+[7]: https://github.com/techpivot/terraform-module-releaser/actions/workflows/e2e.yml
 
 **[Getting Started](#getting-started)** · [Input Parameters](#input-parameters) ·
 [Conventional Commits](#conventional-commits-mode) · [Filtering](#understanding-the-filtering-options) ·
 [Outputs](#outputs) · [Demo](#demo)
 
-Keep all of your Terraform modules in one repository, and still version, release, and document each one on its own.
+Keep all your Terraform modules in one repository and still version, release, and document each one separately.
 
-Git tags apply to a whole repository, so modules that share one usually share its versions too: a change to one module
-becomes a new version of all of them, and Terraform downloads the entire repository to use a single module. This action
-removes that trade-off. It reads the pull requests and commit messages you already write and gives every module its own
-tags, GitHub releases, and wiki documentation:
+A Git tag applies to the whole repository, so modules in the same repository usually end up sharing one version: a
+change to one module becomes a new version of all of them, and Terraform downloads the entire repository just to use a
+single module. This action removes that limitation. Using the pull requests and commit messages you already write, it
+gives each module its own tags, GitHub releases, and wiki documentation:
 
-- **On every pull request**, it works out which modules changed and the version each one should get, and posts that
+- **On every pull request**, it determines which modules changed and which version each one will get, then posts that
   release plan as a comment.
-- **When the pull request merges**, it creates a Git tag and GitHub release for each changed module, comments with the
-  result, and updates a wiki page per module with a usage example, terraform-docs output, and a changelog.
+- **When the pull request is merged**, it creates a Git tag and GitHub release for each changed module, posts a comment
+  with the results, and updates each module's wiki page with a usage example, terraform-docs output, and a changelog.
 
-Releases happen only through pull requests; direct pushes to the default branch are not supported.
+Releases are created only from pull requests. Direct pushes to the default branch are not supported.
 
-Everything stays inside GitHub. Module contents live in Git tags and GitHub releases rather than in an external service
-such as Amazon S3, so there is nothing to host and nothing extra to authenticate. The action works on GitHub.com and
-GitHub Enterprise Server (GHES).
+Everything stays in GitHub. Module contents are stored in Git tags and GitHub releases instead of an external service
+such as Amazon S3, so there is nothing extra to host and no additional authentication to set up. The action works on
+both GitHub.com and GitHub Enterprise Server (GHES).
 
 <p align="center">
   <a href="https://github.com/sponsors/TechPivot">
@@ -47,21 +50,25 @@ GitHub Enterprise Server (GHES).
 
 ## 🚀 Features
 
-- **Independent versions** – Each module gets its own tags and releases, and is versioned only from the commits that
-  touched its directory. One pull request can release several modules, each at its own level.
-- **Lean downloads** – A tag contains only its module's directory, so Terraform fetches that module rather than the
-  whole repository.
-- **Versions from your commits** – The release level (major, minor, patch) follows
-  [Semantic Versioning](https://semver.org/) and comes from commit messages, and optionally the pull request title,
-  using [Conventional Commits](https://www.conventionalcommits.org/) or configurable keywords.
-- **A release plan before you merge** – Every pull request gets a comment showing which modules will be released, and at
-  which version.
-- **Wiki documentation** – One wiki page per module with a usage example, terraform-docs output, and a changelog.
-- **Safe to re-run** – Each release records the pull request that created it. Re-running a merged pull request never
-  releases a module twice, and finishes a release that was interrupted.
-- **Automatic cleanup** – Removes tags and releases that no longer belong to a module, such as those of deleted modules.
-- **GitHub only** – No external storage or service to run; everything lives in your repository, on GitHub.com or GHES.
-- **Zero configuration** – Works with no inputs; every behavior can be tuned through [inputs](#input-parameters).
+- **Independent versions** – Each module gets its own tags and releases, and its version is based only on the commits
+  that changed its directory. A single pull request can release several modules, each with its own version bump.
+- **Lean downloads** – Each tag contains only one module's directory, so Terraform downloads just that module instead of
+  the whole repository.
+- **Versions from your commits** – Versions follow [Semantic Versioning](https://semver.org/). The release level (major,
+  minor, or patch) is determined from commit messages, and optionally the pull request title, using
+  [Conventional Commits](https://www.conventionalcommits.org/) or keywords you configure.
+- **A release plan before you merge** – Every pull request gets a comment showing which modules will be released and the
+  new version of each.
+- **Wiki documentation** – Each module gets its own wiki page with a usage example, terraform-docs output, and a
+  changelog.
+- **Safe to re-run** – Each release records the pull request that created it, so re-running the workflow for a merged
+  pull request never releases a module twice. A re-run also completes any release that was interrupted.
+- **Automatic cleanup** – Removes tags and releases that no longer belong to any module, such as those left behind by
+  deleted modules.
+- **GitHub only** – There is no external storage or service to run. Everything lives in your repository, on GitHub.com
+  or GHES.
+- **Zero configuration** – Works without setting any inputs, and every behavior can be customized through
+  [inputs](#input-parameters).
 
 ## Demo
 
@@ -99,14 +106,15 @@ a monorepo:
 
 ### Step 1: Enable and Initialize GitHub Wiki
 
-GitHub has no API to initialize a wiki, so do this once by hand (skip it if you set `disable-wiki: true`):
+GitHub has no API for initializing a wiki, so you need to do this once manually (skip this step if you set
+`disable-wiki: true`):
 
 1. In the repository **Settings** tab, under **Features**, check **Wikis**
 1. Open the **Wiki** tab and click **Create the first page**
 1. Enter any title and content, then click **Save Page**
 
-> **Note**: The action manages the whole wiki. Every merge replaces the wiki's contents with the generated pages, so
-> pages written by hand, including the one you create here, are removed. If you keep other content in the wiki, set
+> **Note**: The action manages the entire wiki. Every merge replaces the wiki's contents with the generated pages, so
+> any pages you wrote by hand are removed, including the one you create here. If you use the wiki for other content, set
 > `disable-wiki: true`.
 
 ### Step 2: Configure the Action
@@ -136,25 +144,26 @@ jobs:
         uses: techpivot/terraform-module-releaser@v2
 ```
 
-The defaults suit most repositories. See [Input Parameters](#input-parameters) to customize.
+The defaults work well for most repositories. To change them, see [Input Parameters](#input-parameters).
 
 ### Step 3: Open a Pull Request
 
-Change a module and open a pull request. The action comments with a release plan like this one:
+Make a change to a module and open a pull request. The action posts a comment with a release plan like this one:
 
 | Module          | Type  | Latest Version | New Version | Release Details  |
 | --------------- | ----- | -------------- | ----------- | ---------------- |
 | `aws/vpc`       | minor | v1.1.0         | **v1.2.0**  | 📝 Changed Files |
 | `aws/s3-bucket` | patch | v2.0.3         | **v2.0.4**  | 📝 Changed Files |
 
-Merge the pull request, and the action creates the tags and releases, updates the wiki, and comments with a link to each
-release. A module that has never been released gets an initial release at `v1.0.0` (see `default-first-tag`), whatever
-its commit messages say, so the first merged pull request releases every module in the repository.
+When you merge the pull request, the action creates the tags and releases, updates the wiki, and posts a comment with a
+link to each release. A module that has never been released gets an initial release at `v1.0.0` (see
+`default-first-tag`), regardless of its commit messages. This means the first merged pull request releases every module
+in the repository.
 
 > **Warning**: By default, the action deletes every tag and release in the repository that does not belong to a current
-> module (`delete-legacy-tags`). That is how it cleans up after deleted modules, but it also applies to tags and
-> releases the action did not create. If your repository has others that you want to keep, set
-> `delete-legacy-tags: false`. The release plan lists everything that will be deleted before you merge.
+> module (`delete-legacy-tags`). This is how it cleans up after deleted modules, but it also deletes tags and releases
+> that the action did not create. If your repository has other tags or releases that you want to keep, set
+> `delete-legacy-tags: false`. Before you merge, the release plan lists everything that will be deleted.
 
 ### Step 4: Use a Released Module
 
@@ -166,19 +175,19 @@ module "vpc" {
 }
 ```
 
-A tag contains only that module's files, so the source needs no subdirectory path. Each module's wiki page shows this
-snippet with the current version filled in.
+A tag contains only that module's files, so the source does not need a subdirectory path. Each module's wiki page shows
+this snippet with the current version filled in.
 
 ## GitHub Enterprise Server (GHES) Support
 
 The action reads the server and API URLs from the runner environment, so it works on GHES with no extra configuration.
-Tags, releases, and wiki generation behave the same as on GitHub.com. Set `use-ssh-source-format: true` if your instance
-uses SSH Git URLs.
+Tags, releases, and wiki generation work the same way as on GitHub.com. Set `use-ssh-source-format: true` if your
+instance uses SSH Git URLs.
 
 ### GHES Requirements
 
-- GitHub Enterprise Server 3.16 or later, with Actions runner v2.327.1 or later — required for the `node24` runtime this
-  action declares (GHES 3.19+ enforces a compatible minimum runner version automatically)
+- GitHub Enterprise Server 3.16 or later, with Actions runner v2.327.1 or later. Both are required for the `node24`
+  runtime this action uses. GHES 3.19+ enforces a compatible minimum runner version automatically.
 - Wikis enabled on the instance (contact your administrator if they are disabled)
 
 ## Permissions
@@ -190,16 +199,16 @@ by default (see the `github_token` input). The workflow needs two permissions:
 - `contents: write` to push tags, create releases, and push wiki changes
 - `pull-requests: write` to comment on pull requests
 
-Missing permissions surface as 403 errors. For public repositories, enable **Restrict editing to users in teams with
-push access only** in the wiki settings so that only people with push access can edit the generated pages; the action
-still writes through the workflow token. See [SECURITY.md](./SECURITY.md) for guidance on token handling.
+A missing permission shows up as a 403 error. For public repositories, enable **Restrict editing to users in teams with
+push access only** in the wiki settings so that only people with push access can edit the generated pages. The action
+can still write to the wiki through the workflow token. See [SECURITY.md](./SECURITY.md) for guidance on token handling.
 
 ## Directory Structure Best Practices
 
-- Do not nest one module inside another module's directory. Group modules with plain directories and keep each module in
-  its own leaf directory.
-- Use a top-level directory per provider (`aws`, `azure`, `null`) with one directory per module, named for the resource
-  it manages:
+- Do not put one module inside another module's directory. Use plain directories to group modules, and keep each module
+  in its own leaf directory.
+- Use one top-level directory per provider (`aws`, `azure`, `null`). Inside it, give each module its own directory,
+  named after the resource it manages:
 
   ```shell
   ├── aws
@@ -222,8 +231,8 @@ Every input has a default, so none are required.
 | `major-keywords`                 | Keywords that indicate a major release. `keywords` mode only.                                                                                                                                                                                                                                                                                                                                               | `major change,breaking change`                    |
 | `minor-keywords`                 | Keywords that indicate a minor release. `keywords` mode only.                                                                                                                                                                                                                                                                                                                                               | `feat,feature`                                    |
 | `patch-keywords`                 | Keywords that indicate a patch release. `keywords` mode only.                                                                                                                                                                                                                                                                                                                                               | `fix,chore,docs`                                  |
-| `default-semver-level`           | Release level (`patch`, `minor`, or `major`) used when nothing matches a rule of the active mode: none of a module's commits and, with `analyze-pr-title`, not the pull request title either. Any match takes precedence, even a lower one.                                                                                                                                                                 | `patch`                                           |
-| `analyze-pr-title`               | Also analyze the pull request title, as one more commit message for every module the pull request changes. Suits squash-merge workflows where the title is the source of truth.<br><sub>[Details](#using-the-pull-request-title)</sub>                                                                                                                                                                      | `false`                                           |
+| `default-semver-level`           | Release level (`patch`, `minor`, or `major`) used when nothing matches the rules of the active mode: none of a module's commits match and, with `analyze-pr-title` enabled, neither does the pull request title. Any match takes precedence over this default, even a lower one.                                                                                                                            | `patch`                                           |
+| `analyze-pr-title`               | Also analyze the pull request title, treating it as one more commit message for every module the pull request changes. Useful for squash-merge workflows where the title is the source of truth.<br><sub>[Details](#using-the-pull-request-title)</sub>                                                                                                                                                     | `false`                                           |
 | `default-first-tag`              | Version for a module's first release, as `v#.#.#` or `#.#.#`.                                                                                                                                                                                                                                                                                                                                               | `v1.0.0`                                          |
 | `terraform-docs-version`         | [terraform-docs](https://github.com/terraform-docs/terraform-docs/releases) version used to generate wiki documentation.                                                                                                                                                                                                                                                                                    | `v0.21.0`                                         |
 | `delete-legacy-tags`             | Delete tags and releases that do not belong to a current module, such as those of deleted modules. This applies to every tag and release in the repository, including ones the action did not create.                                                                                                                                                                                                       | `true`                                            |
@@ -238,7 +247,7 @@ Every input has a default, so none are required.
 | `use-ssh-source-format`          | Use SSH source URLs in generated wiki documentation (`git::ssh://git@github.com/owner/repo.git`) instead of HTTPS (`git::https://github.com/owner/repo.git`).                                                                                                                                                                                                                                               | `false`                                           |
 | `tag-directory-separator`        | Character that joins directory path components in tag names: `/`, `-`, `_`, or `.` (for example `aws-s3-bucket-v1.0.0` with `-`).                                                                                                                                                                                                                                                                           | `/`                                               |
 | `use-version-prefix`             | Include the `v` prefix on version tags (`v1.2.3` vs `1.2.3`). When `false`, a `v` in `default-first-tag` is stripped.                                                                                                                                                                                                                                                                                       | `true`                                            |
-| `module-ref-mode`                | How wiki usage examples pin the module. `tag` uses the tag name (`?ref=aws/vpc/v1.1.3`). `sha` uses the commit SHA with the version as a trailing comment (`?ref=abc123def456 # v1.1.3`), which survives tag deletion and suits Renovate. Affects documentation only.                                                                                                                                       | `tag`                                             |
+| `module-ref-mode`                | How wiki usage examples pin the module. `tag` uses the tag name (`?ref=aws/vpc/v1.1.3`). `sha` uses the commit SHA with the version as a trailing comment (`?ref=abc123def456 # v1.1.3`), which keeps working if the tag is deleted and works well with Renovate. Affects documentation only.                                                                                                               | `tag`                                             |
 | `pre-release`                    | Mark GitHub releases as pre-releases so they are never reported as the repository's "latest" release. Useful when other release tooling in the monorepo reads the latest release from the GitHub API.                                                                                                                                                                                                       | `false`                                           |
 | `hide-no-changes-pr-comment`     | Suppress the "Release Plan" pull request comment when the pull request has nothing to report.<br><sub>[Details](#hiding-the-no-changes-release-plan-comment)</sub>                                                                                                                                                                                                                                          | `false`                                           |
 
@@ -258,11 +267,12 @@ With the default `semver-mode: conventional-commits`, each commit message is par
 - Across a module's commits, the highest matched level wins (MAJOR > MINOR > PATCH).
 - Commits with no match are ignored. `default-semver-level` applies only when none of a module's commits match: with
   `default-semver-level: minor`, a pull request whose only matching commit is `fix: typo` still releases a patch.
-- Every pull request that changes a module releases it at PATCH level or higher. Unlike some standalone tools, no commit
-  type results in "no release". Changes to files matched by `module-change-exclude-patterns` do not count.
-- The Release Plan comment footnotes a version whose level did not come from the module's own commits: one that fell
-  back to `default-semver-level`, or one set by the pull request title (see
-  [Using the Pull Request Title](#using-the-pull-request-title)). The same notes appear in `keywords` mode.
+- Every pull request that changes a module releases it at PATCH level or higher. Unlike some standalone tools, this
+  action has no commit type that means "no release". Changes to files matched by `module-change-exclude-patterns` do not
+  count.
+- The Release Plan comment adds a footnote to any version whose level did not come from the module's own commits: either
+  it fell back to `default-semver-level`, or the pull request title set it (see
+  [Using the Pull Request Title](#using-the-pull-request-title)). The same footnotes appear in `keywords` mode.
 - `major-keywords`, `minor-keywords`, and `patch-keywords` have no effect in this mode.
 
 To change the fallback level:
@@ -288,10 +298,10 @@ To use legacy keyword matching:
 
 ### Using the Pull Request Title
 
-With `analyze-pr-title: true`, the pull request title is analyzed as one more commit message for every module the pull
-request changes, using the rules of the active `semver-mode`. This suits squash-merge workflows, where the title is what
-lands on the default branch: a title of `feat!: drop provider v3` releases a major version of every changed module
-without rewording a single commit.
+With `analyze-pr-title: true`, the pull request title is treated as one more commit message for every module the pull
+request changes, using the rules of the active `semver-mode`. This works well for squash-merge workflows, where the
+title is what ends up on the default branch. For example, a title of `feat!: drop provider v3` releases a major version
+of every changed module without rewording a single commit.
 
 ```yml
 - name: Terraform Module Releaser
@@ -303,14 +313,14 @@ without rewording a single commit.
 - The highest level across the title and a module's commits wins, so the title never lowers a level that a commit
   matched. In the Release Plan comment, a footnote marks each version whose level the title set.
 - `default-semver-level` applies only when neither the title nor any commit matches.
-- The title never causes a release by itself: it does not release a module that the pull request did not change.
+- The title never causes a release on its own. A module that the pull request did not change is not released.
 - In `keywords` mode, a keyword matches anywhere in the title, ignoring case, so a plain-English title can match by
   accident. With the default keywords, "Defeat flaky plan output" is a minor release because it contains `feat`, and
   "Document non-breaking change to tags" is a major release because it contains `breaking change`. A `feat!:` title is
   only a minor release in this mode, because `!` has no meaning to keyword matching.
 - The release always uses the title at merge time. The Release Plan comment shows the title as of the last workflow run,
-  so it can lag behind an edited title until the next push. If that matters to you, adding `edited` to the workflow's
-  `pull_request` types refreshes the plan on title edits; the workflow then also runs on description edits.
+  so after a title edit it can be out of date until the next push. To refresh the plan when the title is edited, add
+  `edited` to the workflow's `pull_request` types. The workflow then also runs when the description is edited.
 
 ### Understanding the Filtering Options
 
@@ -344,9 +354,9 @@ input **replaces** its default list, so repeat any default patterns you still wa
 #### `module-path-ignore`
 
 The action treats every directory that directly contains a `.tf` file as a module. `module-path-ignore` removes
-directories from that list. An ignored module is never versioned, released, or documented, and changes to its files are
-disregarded; they do not count toward a parent module either. Use it for directories that contain `.tf` files but are
-not modules you publish:
+directories from that list. An ignored module is never versioned, released, or documented. Changes to its files are
+ignored and do not count toward a parent module either. Use it for directories that contain `.tf` files but are not
+modules you publish:
 
 - Example configurations (`**/examples/**`)
 - Test modules and fixtures (`**/test/**`)
@@ -379,8 +389,8 @@ anything beneath it, and every module below `environments/`.
 
 #### `module-change-exclude-patterns`
 
-Lists the files whose changes do not call for a release. The files stay part of the module; a commit that changes
-nothing else in the module simply does not count. Documentation, tests, and examples are the usual candidates.
+Lists the files whose changes should not trigger a release. The files remain part of the module, but a commit that
+changes only these files does not count toward a release. Documentation, tests, and examples are typical choices.
 
 **Key details**
 
@@ -409,15 +419,15 @@ module-change-exclude-patterns: ".gitignore,*.md,docs/**,examples/**,*.tftest.hc
 
 #### `module-asset-exclude-patterns`
 
-Lists the files left out of a module's release. This keeps what Terraform downloads small by omitting tests, examples,
-and documentation.
+Lists the files to leave out of a module's release. Omitting tests, examples, and documentation keeps the download
+small.
 
 **Key details**
 
 - Patterns follow the same rules as `module-change-exclude-patterns`: relative to the **module directory**, with
   `matchBase: true`.
-- Applied when the module's files are copied into its release. The copy includes every subdirectory, even one that is a
-  module of its own or is ignored by `module-path-ignore`.
+- The patterns are applied when the module's files are copied into its release. The copy includes every subdirectory,
+  even one that is a separate module or is ignored by `module-path-ignore`.
 - These patterns never affect whether a module is released, only what the release contains.
 - With the defaults, a module's Markdown files (its `README.md` included) and its tests are not in the release.
 
@@ -500,9 +510,9 @@ Available variables:
 
 ### Hiding the No-Changes Release Plan Comment
 
-By default every open pull request run posts a "Release Plan" comment, even when no module changed. Set
-`hide-no-changes-pr-comment: true` to suppress it when the pull request has nothing to report, meaning all of the
-following hold:
+By default, every run on an open pull request posts a "Release Plan" comment, even when no module changed. Set
+`hide-no-changes-pr-comment: true` to suppress it when the pull request has nothing to report, which means all of the
+following are true:
 
 - No module needs a release.
 - No tag or release cleanup is pending (only relevant when `delete-legacy-tags` is enabled).
@@ -512,7 +522,7 @@ In that case, if no Release Plan comment exists yet, none is posted and nobody i
 example, an earlier push had module changes that were later removed), it is updated in place and minimized. Editing a
 comment sends no new email, and the comment stays expandable.
 
-When the pull request does have something to report, the comment is posted as usual, recreated at the bottom of the
+When the pull request does have something to report, the comment is posted as usual and recreated at the bottom of the
 timeline. The post-merge release comment is never affected.
 
 ### Example Usage with Inputs
@@ -627,8 +637,8 @@ to; use it to reference the newly published version.
 #### The `action` field (merged pull requests only)
 
 Releases are idempotent and self-healing, so a merge re-run does not always create a new version: it may find the module
-already released, or recover a missing release onto an existing tag. Each `changed-modules-map` entry therefore carries
-an `action` field when the pull request merges, and a `releaseTag` that is set always names a tag that exists:
+already released, or recover a missing release onto an existing tag. Each `changed-modules-map` entry therefore includes
+an `action` field when the pull request merges. When `releaseTag` is set, it always names a tag that exists:
 
 | `action`    | Meaning                                                                       | `releaseTag`     |
 | ----------- | ----------------------------------------------------------------------------- | ---------------- |
@@ -637,8 +647,8 @@ an `action` field when the pull request merges, and a `releaseTag` that is set a
 | `skipped`   | This pull request had already released this module; nothing was created.      | the existing tag |
 | `none`      | Nothing was released for this module on this run.                             | `null`           |
 
-Branch on `action` before treating `releaseTag` as newly published, for example to avoid re-publishing to a registry on
-a workflow re-run. This example assumes the action's step has `id: release`:
+Check `action` before treating `releaseTag` as newly published, for example to avoid re-publishing to a registry on a
+workflow re-run. This example assumes the action's step has `id: release`:
 
 ```yaml
 - name: Publish newly released modules
@@ -660,8 +670,8 @@ uses the first one found:
 3. Each parent directory and its `.config/` subdirectory, up to the workspace root
 
 Your settings (`content`, `sections`, `settings`, …) are kept, with four exceptions: `formatter` is always set to
-`markdown table`, `output.file` and `output.mode` are overridden so the output routes into the wiki, and `recursive` is
-disabled because each module is documented on its own. Other `output` keys, such as `template`, are preserved. Without a
+`markdown table`, `output.file` and `output.mode` are overridden so the output goes to the wiki, and `recursive` is
+disabled because each module is documented separately. Other `output` keys, such as `template`, are preserved. Without a
 config file, terraform-docs defaults apply.
 
 ### Terraform Docs Installation

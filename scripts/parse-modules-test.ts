@@ -19,7 +19,7 @@ async function main() {
   process.env.GITHUB_API_URL = 'https://api.github.com';
   process.env.GITHUB_EVENT_NAME = 'pull_request';
   process.env.GITHUB_EVENT_PATH = resolve(__dirname, 'event.pull-request.json'); // Path to a test event file
-  process.env.GITHUB_WORKSPACE = resolve(__dirname, '..');
+  process.env.GITHUB_WORKSPACE = resolve(__dirname, '../__tests__/fixtures');
   process.env.GITHUB_REPOSITORY = 'techpivot/terraform-module-releaser';
 
   process.env['INPUT_MAJOR-KEYWORDS'] = 'major change,breaking change';

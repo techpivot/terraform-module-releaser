@@ -39,6 +39,7 @@
     "dev:parse-modules": "tsx scripts/dev-parse-modules.ts",
     "package": "ncc build src/index.ts --source-map -o dist",
     "test": "vitest run --coverage",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "test:watch": "vitest",
     "test:parse-modules": "tsx scripts/parse-modules-test.ts",
     "changelog": "node scripts/changelog.js 10.0.0",

@@ -130,37 +130,45 @@ describe('devcontainer alignment', () => {
  *
  * `initializeCommand` runs on the host and writes the host's GitHub CLI token to a file in the workspace, the one
  * folder the host and the container share. `GITHUB_TOKEN_FILE` tells the tests in the container where that file is.
- * Two things keep this safe: the file can never be committed, and the host command can never stop the container from
- * starting.
+ * The private key of the end-to-end tests' GitHub App travels the same way ("End-to-end tests"), for the few people who
+ * have it. Two things keep this safe: the files can never be committed, and the host command can never stop the
+ * container from starting.
  */
-describe('devcontainer GitHub token hand-off', () => {
+describe('devcontainer credentials hand-off', () => {
   /** Where initializeCommand leaves the token, relative to the workspace folder. */
   const HANDOFF_FILE = '.devcontainer/.github-token';
+  /** Where initializeCommand leaves the key of the end-to-end tests' GitHub App, relative to the workspace folder. */
+  const KEY_HANDOFF_FILE = '.devcontainer/.e2e-app-key.pem';
   const initializeCommand = devcontainer.initializeCommand ?? '';
 
-  it('should keep the hand-off file out of Git', () => {
+  it.each([HANDOFF_FILE, KEY_HANDOFF_FILE])('should keep %s out of Git', (file) => {
     // Read from .gitignore instead of asking `git check-ignore`, so the suite needs neither git nor a clone.
     const rules = readRepoFile('.gitignore')
       .split('\n')
       .map((line) => line.trim());
 
-    expect(rules).toContain(HANDOFF_FILE);
+    expect(rules).toContain(file);
     // The last matching rule wins in .gitignore, so a "!" rule for this folder or file would bring the file back.
-    expect(rules.filter((rule) => rule.startsWith('!') && /devcontainer|github-token/.test(rule))).toEqual([]);
+    expect(
+      rules.filter((rule) => rule.startsWith('!') && /devcontainer|github-token|e2e-app-key|\.pem/.test(rule)),
+    ).toEqual([]);
   });
 
   it('should end initializeCommand in "|| exit 0", so a host where it fails still starts the container', () => {
     expect(initializeCommand).toMatch(/ \|\| exit 0$/);
   });
 
-  it('should point GITHUB_TOKEN_FILE at the hand-off file in the container workspace', () => {
-    const tokenFile = devcontainer.containerEnv?.GITHUB_TOKEN_FILE ?? '';
+  it.each([
+    { name: 'GITHUB_TOKEN_FILE', file: HANDOFF_FILE },
+    { name: 'E2E_APP_PRIVATE_KEY_FILE', file: KEY_HANDOFF_FILE },
+  ])('should point $name at its hand-off file in the container workspace', ({ name, file }) => {
+    const value = devcontainer.containerEnv?.[name] ?? '';
 
-    expect(tokenFile.replace(/^\$\{containerWorkspaceFolder\}\//, '')).toBe(HANDOFF_FILE);
+    expect(value.replace(/^\$\{containerWorkspaceFolder\}\//, '')).toBe(file);
   });
 
-  it('should still forward GITHUB_TOKEN from the host environment for hosts that set one', () => {
-    expect(devcontainer.remoteEnv?.GITHUB_TOKEN ?? '').toMatch(/^\$\{localEnv:GITHUB_TOKEN\}$/);
+  it.each(['GITHUB_TOKEN', 'E2E_APP_CLIENT_ID'])('should forward %s from the host environment', (name) => {
+    expect(devcontainer.remoteEnv?.[name]).toBe(`\${localEnv:${name}}`);
   });
 
   // The command is a POSIX shell line. On a Windows host without WSL it fails, which is what "|| exit 0" is for.
@@ -168,8 +176,21 @@ describe('devcontainer GitHub token hand-off', () => {
     const FAKE_TOKEN = 'from-host-gh';
     const PRINT_TOKEN = `[ "$*" = "auth token --hostname github.com" ] && echo ${FAKE_TOKEN}`;
 
+    const FAKE_KEY = 'from-host-config\n';
+
     let workspace: string;
     let handoffFile: string;
+    let keyHandoffFile: string;
+    /** The host's home directory, a stand-in for the real one. */
+    let home: string;
+
+    /** Puts a stand-in key where the host keeps the real one, readable by everyone to prove the copy is not. */
+    const writeHostKey = (): void => {
+      const directory = path.join(home, '.config', 'terraform-module-releaser');
+      fs.mkdirSync(directory, { recursive: true });
+      fs.writeFileSync(path.join(directory, 'e2e-app-key.pem'), FAKE_KEY);
+      fs.chmodSync(path.join(directory, 'e2e-app-key.pem'), 0o644);
+    };
 
     /** Finds a program on the real PATH. */
     const findOnPath = (program: string): string => {
@@ -183,18 +204,21 @@ describe('devcontainer GitHub token hand-off', () => {
 
     /**
      * Runs the command from devcontainer.json the way the Dev Containers tooling runs it on Linux and macOS: through
-     * `/bin/sh -c`, in the workspace folder. Its only PATH entry is a directory that holds `rm`, plus a stand-in `gh`
-     * when a script is given, so the tests do not depend on this machine's GitHub CLI or login.
+     * `/bin/sh -c`, in the workspace folder. Its only PATH entry is a directory that holds `rm` and `cp`, plus a
+     * stand-in `gh` when a script is given, and its home is a stand-in too, so the tests do not depend on this machine's
+     * GitHub CLI, login, or key.
      */
     const runInitializeCommand = (ghScript?: string): string => {
       const bin = fs.mkdtempSync(path.join(workspace, 'bin-'));
-      fs.symlinkSync(findOnPath('rm'), path.join(bin, 'rm'));
+      for (const program of ['rm', 'cp']) {
+        fs.symlinkSync(findOnPath(program), path.join(bin, program));
+      }
       if (ghScript !== undefined) {
         fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\n${ghScript}\n`, { mode: 0o755 });
       }
       return execFileSync('/bin/sh', ['-c', initializeCommand], {
         cwd: workspace,
-        env: { PATH: bin },
+        env: { PATH: bin, HOME: home },
         encoding: 'utf8',
         stdio: 'pipe',
       });
@@ -203,6 +227,8 @@ describe('devcontainer GitHub token hand-off', () => {
     beforeEach(() => {
       workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'devcontainer-token-'));
       handoffFile = path.join(workspace, HANDOFF_FILE);
+      keyHandoffFile = path.join(workspace, KEY_HANDOFF_FILE);
+      home = path.join(workspace, 'home');
       fs.mkdirSync(path.dirname(handoffFile));
     });
 
@@ -238,6 +264,30 @@ describe('devcontainer GitHub token hand-off', () => {
 
       expect(() => runInitializeCommand(ghScript)).not.toThrow();
       expect(fs.readFileSync(handoffFile, 'utf8')).toBe('');
+    });
+
+    it.each([
+      { name: 'the GitHub CLI is logged in', ghScript: PRINT_TOKEN },
+      { name: 'the GitHub CLI is not installed', ghScript: undefined },
+    ])('should copy the end-to-end key to an owner-only file without printing it when $name', ({ ghScript }) => {
+      writeHostKey();
+      fs.writeFileSync(keyHandoffFile, 'left-by-an-earlier-run\n');
+      fs.chmodSync(keyHandoffFile, 0o644);
+
+      const output = runInitializeCommand(ghScript);
+
+      expect(fs.readFileSync(keyHandoffFile, 'utf8')).toBe(FAKE_KEY);
+      expect(fs.statSync(keyHandoffFile).mode & 0o777).toBe(0o600);
+      expect(output).toBe('');
+    });
+
+    it('should remove an older copy of the key, and still hand over the token, when the host has no key', () => {
+      fs.writeFileSync(keyHandoffFile, 'left-by-an-earlier-run\n');
+
+      runInitializeCommand(PRINT_TOKEN);
+
+      expect(fs.existsSync(keyHandoffFile)).toBe(false);
+      expect(fs.readFileSync(handoffFile, 'utf8')).toBe(`${FAKE_TOKEN}\n`);
     });
 
     it('should succeed when the hand-off file cannot be written', () => {
