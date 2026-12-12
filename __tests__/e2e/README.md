@@ -25,5 +25,4 @@ GitHub, Git, or terraform-docs really behaves: see
 That includes `harness/` and the workflow (`.github/workflows/e2e.yml`): a change to either takes effect in the pull
 request that makes it, not after the merge. A harness change affects every scenario, so check the whole suite.
 
-On an outside contributor's pull request, the check waits until a maintainer has read the code and approved the run. Its
-workflow, `.github/workflows/e2e-contributors.yml`, always comes from `main`.
+The check runs when GitHub gives the run the credentials: on branches of this repository, Dependabot's included.

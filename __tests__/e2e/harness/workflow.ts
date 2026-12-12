@@ -21,7 +21,7 @@ export type ActionInputs = Record<string, string | number | boolean>;
 /** What a scenario can change about the workflow. */
 export interface WorkflowOptions {
   inputs?: ActionInputs;
-  /** Access of the workflow's token: `read` is what GitHub gives outside contributors' pull requests, whatever a workflow asks for. */
+  /** Access of the workflow's token: `read` is all that some pull request runs get, whatever a workflow asks for. */
   permissions?: 'read' | 'write';
 }
 

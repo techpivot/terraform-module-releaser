@@ -120,27 +120,9 @@ run again on `main` after the merge:
 | ---------- | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | **Build**  | `build.yml`  | Bundles the action (`npm run package`); on release pull requests, also checks that the committed `dist/` matches |
 | **Test**   | `test.yml`   | Unit: Vitest suite (`npm run test`) and SonarQube analysis; Coverage: uploads coverage to GitHub Code Quality    |
-| **E2E**    | `e2e.yml`    | Runs the built action in throwaway sandbox repositories (`npm run test:e2e`); see below for contributors         |
+| **E2E**    | `e2e.yml`    | Runs the built action in throwaway sandbox repositories (`npm run test:e2e`)                                     |
 | **Lint**   | `lint.yml`   | `npm run format:check` + `npm run lint`, then a CI-only gitleaks secret scan                                     |
 | **CodeQL** | `codeql.yml` | Security and quality analysis (CodeQL) of `src/` and the workflow files                                          |
-
-#### Pull requests from outside contributors
-
-Every check runs in the pull request, on its own code and its own tests. GitHub gives no secrets to the normal workflows
-of somebody without write access, so the two checks that need them have a workflow of their own. GitHub always takes
-that file from `main`:
-
-| Workflow                 | File                     | How it runs                                                                                  |
-| ------------------------ | ------------------------ | -------------------------------------------------------------------------------------------- |
-| **E2E (contributors)**   | `e2e-contributors.yml`   | Waits until a maintainer approves the run (Review deployments), again after every push       |
-| **Sonar (contributors)** | `sonar-contributors.yml` | Starts by itself when Test has passed. Reads the files and the coverage report, runs no code |
-
-Read the changes before approving an E2E run: it executes the contributor's code with the credentials of the sandbox
-App, and shares the build cache of `main`. The approval is a rule of the `e2e-contributors` environment (Settings →
-Environments), which must keep its required reviewer. The credentials themselves are only in the `e2e` environment.
-
-The upload to GitHub Code Quality stays off for these pull requests, because its action does not support them. SonarQube
-shows their coverage.
 
 Three services report on code health, each in its own place:
 

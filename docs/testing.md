@@ -150,9 +150,8 @@ Before the first scenario starts, the global setup (`__tests__/e2e/harness/globa
 On a pull request, `.github/workflows/e2e.yml` runs the suite as the **E2E** check: the action, the scenarios, and the
 harness all come from that pull request, so a new test proves itself there. The credentials are secrets of the `e2e`
 environment, which only `main` and pull request runs may use. Runs that Dependabot starts read Dependabot secrets with
-the same names instead. Outside contributors' pull requests get no secrets, so `.github/workflows/e2e-contributors.yml`
-runs the suite for those, once a maintainer has approved it (see
-[development.md](development.md#pull-requests-from-outside-contributors)). It also runs on `main` after a merge.
+the same names instead. The check runs when GitHub gives the run those secrets: on branches of this repository,
+Dependabot's included, and on `main` after a merge.
 
 A failed scenario keeps its repository for three days, so its workflow runs can be inspected; with `E2E_KEEP_REPOS` set
 to `true`, the run prints the link of every repository it kept. Repository names start with `e2e-`, and nothing

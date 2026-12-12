@@ -19,14 +19,14 @@ permissions:
 
 jobs:
   # Builds the action from the pull request and runs the pull request's own scenarios and harness, so a new test proves
-  # itself in the pull request that adds it. Outside contributors' pull requests cannot read the App
-  # credentials, so e2e-contributors.yml runs the suite for those. Runs that Dependabot starts read them from the Dependabot
-  # secrets, which have the same names as those of the environment.
+  # itself in the pull request that adds it. Runs when GitHub gives the run the secrets: on main and on branches of
+  # this repository, Dependabot's included. Runs that Dependabot starts read them from the Dependabot secrets, which have
+  # the same names as those of the environment.
   e2e:
     name: E2E
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: ${{ github.repository == 'techpivot/terraform-module-releaser' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     # Holds the App credentials; open to main and to pull request runs (refs/pull/*/merge). The job only reads them, so
     # it creates no deployment: none shows up on the pull request or under the repository's deployments
     environment:
