@@ -1,3 +1,7 @@
+# Intentional: this runs the pull request's own code with the App key, so that a change and its tests prove themselves
+# before the merge. That is safe, because GitHub gives the secrets only to pull requests from branches of this repository,
+# which need write access, and to Dependabot's. All others get no secrets, so E2E fails there without running a scenario.
+# The key only works in the sandbox organization.
 name: E2E
 
 on:

@@ -62,6 +62,9 @@ jobs:
   # Publishes line coverage to GitHub Code Quality, which compares each pull request against the default branch.
   # It is a separate job so that `code-quality: write` is held only by a job that runs no repository code or
   # third-party dependencies.
+  #
+  # Intentional: it runs on pull requests and on main, because the upload from main is the baseline. Where GitHub gives a
+  # pull request only a read-only token, the upload action skips the upload with a notice and the job still passes.
   coverage:
     name: Coverage
     runs-on: ubuntu-latest
