@@ -4,8 +4,8 @@
 committed to protecting the integrity of your infrastructure and adhering to secure coding practices.
 
 We regularly scan for vulnerabilities using
-[CodeQL](https://github.com/techpivot/terraform-module-releaser/actions/workflows/codeql.yml). The results are
-public and available for review.
+[CodeQL](https://github.com/techpivot/terraform-module-releaser/actions/workflows/codeql.yml). The results are public
+and available for review.
 
 ## Reporting a Vulnerability
 
