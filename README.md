@@ -5,6 +5,7 @@ documentation.</b></sup>
 
 [![Latest GitHub Release](https://img.shields.io/github/release/techpivot/terraform-module-releaser.svg?style=flat)][1]
 [![GitHub Marketplace](https://img.shields.io/badge/marketplace-terraform--module--releaser-blue?logo=github&style=flat)][2]
+[![GitHub Stars](https://img.shields.io/github/stars/techpivot/terraform-module-releaser?style=flat&logo=github)][8]
 [![Test](https://github.com/techpivot/terraform-module-releaser/actions/workflows/test.yml/badge.svg)][6]
 [![E2E](https://github.com/techpivot/terraform-module-releaser/actions/workflows/e2e.yml/badge.svg)][7]
 [![Lint](https://github.com/techpivot/terraform-module-releaser/actions/workflows/lint.yml/badge.svg)][3]
@@ -19,6 +20,7 @@ documentation.</b></sup>
 [5]: https://sonarcloud.io/summary/new_code?id=terraform-module-releaser
 [6]: https://github.com/techpivot/terraform-module-releaser/actions/workflows/test.yml
 [7]: https://github.com/techpivot/terraform-module-releaser/actions/workflows/e2e.yml
+[8]: https://github.com/techpivot/terraform-module-releaser/stargazers
 
 **[Getting Started](#getting-started)** · [Input Parameters](#input-parameters) ·
 [Conventional Commits](#conventional-commits-mode) · [Filtering](#understanding-the-filtering-options) ·
