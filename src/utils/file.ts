@@ -59,7 +59,12 @@ export function findModuleTerraformDocsConfig(moduleDirectory: string, workspace
  * @returns {boolean} True if the directory contains at least one .tf file, otherwise false.
  */
 export function isTerraformDirectory(dirPath: string): boolean {
-  return existsSync(dirPath) && readdirSync(dirPath).some((file) => extname(file) === '.tf');
+  // The path can be a file: a pull request may replace a directory with a file of the same name
+  return (
+    existsSync(dirPath) &&
+    statSync(dirPath).isDirectory() &&
+    readdirSync(dirPath).some((file) => extname(file) === '.tf')
+  );
 }
 
 /**
@@ -242,6 +247,24 @@ export function getRelativeTerraformModulePathFromFilePath(
 
   // Return null if no Terraform module directory is found
   return null;
+}
+
+/**
+ * Gets the path of a changed file relative to its module directory, which the module's exclude patterns apply to.
+ *
+ * Both paths start with the module's directory, but not always with the same text: GitHub reports files with forward
+ * slashes on every platform, while the module path has backslashes on Windows. The length is the same, so cut by length.
+ *
+ * @example
+ * // Returns 'tests/main.tftest.hcl'
+ * getRelativeModuleFilePath('aws/vpc/tests/main.tftest.hcl', 'aws/vpc');
+ *
+ * @param {string} relativeFilePath - The path of the file relative to the workspace root, as GitHub reports it.
+ * @param {string} relativeModulePath - The path of the file's module directory relative to the workspace root.
+ * @returns {string} The path of the file relative to the module directory, with forward slashes.
+ */
+export function getRelativeModuleFilePath(relativeFilePath: string, relativeModulePath: string): string {
+  return relativeFilePath.slice(relativeModulePath.length + 1);
 }
 
 /**

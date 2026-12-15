@@ -6,6 +6,7 @@ import type { CommitDetails, GitHubRelease, GitHubTag } from '@/types';
 import {
   directoryExists,
   findTerraformModuleDirectories,
+  getRelativeModuleFilePath,
   getRelativeTerraformModulePathFromFilePath,
   shouldExcludeFile,
 } from '@/utils/file';
@@ -133,7 +134,7 @@ export function parseTerraformModules(
       //  relativeFilePath         modules/vpc/main.tf
       //  relativeModulePath       modules/vpc
       //  relativeModuleFilePath   main.tf
-      const relativeModuleFilePath = relativeFilePath.replace(`${relativeModulePath}/`, '');
+      const relativeModuleFilePath = getRelativeModuleFilePath(relativeFilePath, relativeModulePath);
       const excludeResult = shouldExcludeFile(relativeModuleFilePath, config.moduleChangeExcludePatterns);
       if (excludeResult.shouldExclude) {
         info(

@@ -102,7 +102,8 @@ export interface Config {
    * - {{latest_tag}}: The latest git tag for the module
    * - {{latest_tag_version_number}}: The version number from the latest tag
    * - {{module_source}}: The source URL for the module
-   * - {{module_name_terraform}}: The module name formatted for Terraform usage (alphanumeric and underscores only)
+   * - {{module_name_terraform}}: The module name formatted for Terraform usage (alphanumeric and underscores only, and
+   *   never starting with a digit)
    */
   wikiUsageTemplate: string;
 

@@ -326,7 +326,11 @@ async function generateWikiTerraformModule(terraformModule: TerraformModule): Pr
     ref: ref,
     ref_comment: refComment,
     module_source: moduleSource,
-    module_name_terraform: terraformModule.name.replaceAll(/[^a-zA-Z0-9]/g, '_').toLowerCase(),
+    // Terraform rejects names that start with a digit
+    module_name_terraform: terraformModule.name
+      .replaceAll(/[^a-zA-Z0-9]/g, '_')
+      .replace(/^\d/, '_$&')
+      .toLowerCase(),
   });
 
   const content = [

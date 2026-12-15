@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import type { ExecFileSyncOptions } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { config } from '@/mocks/config';
 import { context } from '@/mocks/context';
 import { parseTerraformModules } from '@/parser';
 import * as terraformDocs from '@/terraform-docs';
+import { createMockTerraformModule } from '@/tests/helpers/terraform-module';
 import type { ExecSyncError } from '@/types';
 import { WIKI_STATUS } from '@/utils/constants';
 import { removeDirectoryContents } from '@/utils/file';
@@ -381,6 +382,20 @@ describe('wiki', async () => {
           }
         }
       }
+    });
+
+    it.each([
+      { name: 'separators', directory: 'aws/s3-bucket.v2', expected: 'aws_s3_bucket_v2' },
+      { name: 'a leading digit', directory: '3-tier-app', expected: '_3_tier_app' },
+    ])('should name the module in the usage example so that Terraform accepts it: $name', async (testCase) => {
+      const directory = join(tmpDir, testCase.directory);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, 'main.tf'), '');
+
+      const { updatedFiles } = await generateWikiFiles([createMockTerraformModule({ directory })]);
+
+      const pages = updatedFiles.map((file) => readFileSync(file, 'utf8')).join('\n');
+      expect(pages).toContain(`module "${testCase.expected}" {`);
     });
 
     it('should use SHA mode when moduleRefMode is set to "sha"', async () => {

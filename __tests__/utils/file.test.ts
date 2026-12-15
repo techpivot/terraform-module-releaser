@@ -16,6 +16,7 @@ import {
   directoryExists,
   findModuleTerraformDocsConfig,
   findTerraformModuleDirectories,
+  getRelativeModuleFilePath,
   getRelativeTerraformModulePathFromFilePath,
   isTerraformDirectory,
   removeDirectoryContents,
@@ -50,6 +51,12 @@ describe('utils/file', () => {
 
     it('should return false for invalid directory', () => {
       expect(isTerraformDirectory('/invalid-directory')).toBe(false);
+    });
+
+    it('should return false for a file', () => {
+      const filePath = join(tmpDir, 'main.tf');
+      writeFileSync(filePath, '');
+      expect(isTerraformDirectory(filePath)).toBe(false);
     });
   });
 
@@ -660,6 +667,19 @@ describe('utils/file', () => {
       expect(result).toBeNull();
     });
 
+    // The changed files of such a pull request still include the files that were in the directory
+    it.each([
+      { name: 'outside of any module', file: 'docs', removedFile: 'docs/guides/setup.md', expected: null },
+      { name: 'in a module', file: 'vpc/scripts', removedFile: 'vpc/scripts/init.sh', expected: 'vpc' },
+      { name: 'that was a module', file: 'kms', removedFile: 'kms/main.tf', expected: null },
+    ])('should handle a directory $name that was replaced by a file', ({ file, removedFile, expected }) => {
+      mkdirSync(join(tmpDir, 'vpc'));
+      writeFileSync(join(tmpDir, 'vpc', 'main.tf'), '');
+      writeFileSync(join(tmpDir, file), '');
+
+      expect(getRelativeTerraformModulePathFromFilePath(removedFile, tmpDir)).toBe(expected);
+    });
+
     it('should return null when file is in workspace root without terraform files', () => {
       // Create file directly in tmpDir (workspace root) without .tf files
       const packageFile = join(tmpDir, 'package.json');
@@ -818,6 +838,18 @@ describe('utils/file', () => {
         const result = getRelativeTerraformModulePathFromFilePath(filePath, tmpDir);
         expect(result).toBe('modules/database');
       }
+    });
+  });
+
+  describe('getRelativeModuleFilePath()', () => {
+    it.each([
+      { name: 'a file in a top-level module', file: 'kms/main.tf', modulePath: 'kms', expected: 'main.tf' },
+      { name: 'a file in a nested module', file: 'aws/vpc/main.tf', modulePath: 'aws/vpc', expected: 'main.tf' },
+      { name: 'a file in a subdirectory', file: 'aws/vpc/tests/a.sh', modulePath: 'aws/vpc', expected: 'tests/a.sh' },
+      { name: 'a Windows module path', file: 'aws/vpc/tests/a.sh', modulePath: 'aws\\vpc', expected: 'tests/a.sh' },
+      { name: 'a subdirectory named like the module', file: 'vpc/vpc/a.sh', modulePath: 'vpc', expected: 'vpc/a.sh' },
+    ])('should return the path below the module for $name', ({ file, modulePath, expected }) => {
+      expect(getRelativeModuleFilePath(file, modulePath)).toBe(expected);
     });
   });
 
