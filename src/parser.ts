@@ -1,13 +1,45 @@
+import { join, relative } from 'node:path';
 import { config } from '@/config';
 import { context } from '@/context';
 import { TerraformModule } from '@/terraform-module';
 import type { CommitDetails, GitHubRelease, GitHubTag } from '@/types';
 import {
+  directoryExists,
   findTerraformModuleDirectories,
   getRelativeTerraformModulePathFromFilePath,
   shouldExcludeFile,
 } from '@/utils/file';
 import { endGroup, info, startGroup } from '@actions/core';
+
+/**
+ * Finds the directory of every Terraform module in the workspace, or only below `modules-directory` when that is set.
+ *
+ * @returns Array of absolute paths to the module directories
+ * @throws {Error} When `modules-directory` is set and there is no module below it. A mistyped directory would otherwise
+ *   look like a repository whose modules were all removed, and the cleanup of legacy tags would delete every tag and
+ *   release
+ */
+function findModuleDirectories(): string[] {
+  const { workspaceDir } = context;
+  const { modulePathIgnore, modulesDirectory } = config;
+  info(`Searching for Terraform modules in ${join(workspaceDir, modulesDirectory)}`);
+
+  if (modulesDirectory === '') {
+    return findTerraformModuleDirectories(workspaceDir, modulePathIgnore);
+  }
+
+  const moduleDirectories = directoryExists(workspaceDir, modulesDirectory)
+    ? findTerraformModuleDirectories(workspaceDir, modulePathIgnore, modulesDirectory)
+    : [];
+  if (moduleDirectories.length === 0) {
+    endGroup();
+    throw new Error(
+      `No Terraform modules found below '${modulesDirectory}'. Check the modules-directory and module-path-ignore inputs.`,
+    );
+  }
+
+  return moduleDirectories;
+}
 
 /**
  * Parses the workspace to identify and instantiate Terraform modules, tracking changes across commits.
@@ -26,6 +58,7 @@ import { endGroup, info, startGroup } from '@actions/core';
  * @param allTags - Optional array of all Git tags in the repository
  * @param allReleases - Optional array of all GitHub releases in the repository
  * @returns Array of TerraformModule instances sorted alphabetically by module name
+ * @throws {Error} When `modules-directory` is set and there is no module below it
  */
 export function parseTerraformModules(
   commits: CommitDetails[],
@@ -38,9 +71,7 @@ export function parseTerraformModules(
   //
   // Phase 1: Find all module directories
   //
-  const workspaceDir = context.workspaceDir;
-  info(`Searching for Terraform modules in ${workspaceDir}`);
-  const moduleDirectories = findTerraformModuleDirectories(workspaceDir, config.modulePathIgnore);
+  const moduleDirectories = findModuleDirectories();
   info(
     `Found ${moduleDirectories.length} Terraform module ${moduleDirectories.length === 1 ? 'directory' : 'directories'}:`,
   );
@@ -68,7 +99,11 @@ export function parseTerraformModules(
     const modulesToCommitMap = new Map<string, boolean>();
 
     for (const relativeFilePath of files) {
-      const relativeModulePath = getRelativeTerraformModulePathFromFilePath(relativeFilePath, context.workspaceDir);
+      const relativeModulePath = getRelativeTerraformModulePathFromFilePath(
+        relativeFilePath,
+        context.workspaceDir,
+        config.modulesDirectory,
+      );
 
       if (relativeModulePath === null) {
         // File isn't associated with a Terraform module - continue to next file.
@@ -76,7 +111,9 @@ export function parseTerraformModules(
         continue;
       }
 
-      const moduleName = TerraformModule.getTerraformModuleNameFromRelativePath(relativeModulePath);
+      const moduleName = TerraformModule.getTerraformModuleNameFromRelativePath(
+        relative(config.modulesDirectory, relativeModulePath),
+      );
       const module = terraformModulesMap[moduleName];
 
       // If the module is not found in the map, it means the file's path does not correspond to any known
@@ -120,9 +157,10 @@ export function parseTerraformModules(
   const terraformModules = Object.values(terraformModulesMap);
 
   info('Adding tags and releases...');
+  const moduleNames = new Set(terraformModules.map((terraformModule) => terraformModule.name));
   for (const terraformModule of terraformModules) {
-    terraformModule.setTags(TerraformModule.getTagsForModule(terraformModule.name, allTags));
-    terraformModule.setReleases(TerraformModule.getReleasesForModule(terraformModule.name, allReleases));
+    terraformModule.setTags(TerraformModule.getTagsForModule(terraformModule.name, allTags, moduleNames));
+    terraformModule.setReleases(TerraformModule.getReleasesForModule(terraformModule.name, allReleases, moduleNames));
   }
 
   info('Sorting by name...');

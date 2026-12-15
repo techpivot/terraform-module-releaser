@@ -91,6 +91,12 @@ export function createFakeRepo(initial: Partial<FakeRepoState> = {}): FakeRepoSt
     return ok(undefined, 204);
   });
 
+  stubOctokitImplementation('git.deleteRef', (params) => {
+    const { ref } = params as { ref: string };
+    state.tags = state.tags.filter((tag) => `tags/${tag.name}` !== ref);
+    return ok(undefined, 204);
+  });
+
   // The provenance oracle: answer with the message recorded by the fake `git commit`.
   stubOctokitImplementation('git.getCommit', (params) => {
     const { commit_sha } = params as { commit_sha: string };

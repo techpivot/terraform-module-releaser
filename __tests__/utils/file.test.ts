@@ -1,8 +1,19 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import {
   copyModuleContents,
+  directoryExists,
   findModuleTerraformDocsConfig,
   findTerraformModuleDirectories,
   getRelativeTerraformModulePathFromFilePath,
@@ -39,6 +50,30 @@ describe('utils/file', () => {
 
     it('should return false for invalid directory', () => {
       expect(isTerraformDirectory('/invalid-directory')).toBe(false);
+    });
+  });
+
+  describe('directoryExists()', () => {
+    beforeEach(() => {
+      mkdirSync(join(tmpDir, 'terraform', 'modules'), { recursive: true });
+      writeFileSync(join(tmpDir, 'terraform', 'main.tf'), '');
+      symlinkSync(join(tmpDir, 'terraform'), join(tmpDir, 'link'));
+    });
+
+    it.each(['terraform', join('terraform', 'modules')])('should return true for the directory %s', (path) => {
+      expect(directoryExists(tmpDir, path)).toBe(true);
+    });
+
+    it.each([
+      { reason: 'that does not exist', path: 'modules' },
+      { reason: 'in another case', path: 'Terraform' },
+      { reason: 'below a directory that does not exist', path: join('missing', 'modules') },
+      { reason: 'of a file', path: join('terraform', 'main.tf') },
+      { reason: 'below a file', path: join('terraform', 'main.tf', 'modules') },
+      { reason: 'of a symbolic link', path: 'link' },
+      { reason: 'through a symbolic link', path: join('link', 'modules') },
+    ])('should return false for a path $reason', ({ path }) => {
+      expect(directoryExists(tmpDir, path)).toBe(false);
     });
   });
 
@@ -476,6 +511,54 @@ describe('utils/file', () => {
       expect(result).not.toContain(exampleDir2);
     });
 
+    describe('with a modules directory', () => {
+      /** Creates a module in each of these directories of the workspace. */
+      const createModules = (...directories: string[]) => {
+        for (const directory of directories) {
+          mkdirSync(join(tmpDir, directory), { recursive: true });
+          writeFileSync(join(tmpDir, directory, 'main.tf'), '');
+        }
+      };
+
+      it.each(['modules', 'terraform/modules'])('should find modules only below %s', (modulesDirectory) => {
+        createModules(
+          '.',
+          'aws/vpc',
+          'terraform',
+          'environments/prod',
+          `${modulesDirectory}-legacy/vpc`,
+          modulesDirectory, // Like the workspace root, not a module itself
+          `${modulesDirectory}/aws/vpc`,
+          `${modulesDirectory}/kms`,
+        );
+
+        const result = findTerraformModuleDirectories(tmpDir, [], modulesDirectory);
+
+        expect(result.toSorted()).toEqual([
+          join(tmpDir, modulesDirectory, 'aws/vpc'),
+          join(tmpDir, modulesDirectory, 'kms'),
+        ]);
+      });
+
+      it('should still match ignore patterns from the workspace root', () => {
+        createModules('modules/aws/vpc', 'modules/aws/vpc/examples/basic', 'modules/kms');
+
+        const result = findTerraformModuleDirectories(tmpDir, ['modules/aws/vpc/examples/**', 'kms'], 'modules');
+
+        expect(result.toSorted()).toEqual([join(tmpDir, 'modules/aws/vpc'), join(tmpDir, 'modules/kms')]);
+      });
+    });
+
+    // An empty result means that every module was removed, and their tags get deleted
+    it.each([
+      { name: 'workspace', workspace: 'missing', modulesDirectory: '' },
+      { name: 'modules directory', workspace: '.', modulesDirectory: 'missing' },
+    ])('should throw when the $name does not exist, instead of returning no modules', (missing) => {
+      expect(() =>
+        findTerraformModuleDirectories(join(tmpDir, missing.workspace), [], missing.modulesDirectory),
+      ).toThrow('ENOENT');
+    });
+
     it('should return absolute paths', () => {
       // Create module structure
       const moduleDir = join(tmpDir, 'modules', 'vpc');
@@ -644,6 +727,79 @@ describe('utils/file', () => {
       const result = getRelativeTerraformModulePathFromFilePath(deepFile, tmpDir);
 
       expect(result).toBe('infrastructure/aws/services/compute/ec2');
+    });
+
+    it('should return the nearest of several nested module directories', () => {
+      for (const directory of ['modules', 'modules/aws', 'modules/aws/vpc']) {
+        mkdirSync(join(tmpDir, directory), { recursive: true });
+        writeFileSync(join(tmpDir, directory, 'main.tf'), '');
+      }
+
+      expect(getRelativeTerraformModulePathFromFilePath('modules/aws/vpc/main.tf', tmpDir)).toBe('modules/aws/vpc');
+    });
+
+    it('should return null for a file outside the workspace, even if it is in a module directory', () => {
+      const outsideDir = join(tmpDir, 'outside', 'vpc');
+      mkdirSync(outsideDir, { recursive: true });
+      writeFileSync(join(outsideDir, 'main.tf'), '');
+
+      expect(
+        getRelativeTerraformModulePathFromFilePath(join(outsideDir, 'main.tf'), join(tmpDir, 'workspace')),
+      ).toBeNull();
+    });
+
+    describe('with a modules directory', () => {
+      beforeEach(() => {
+        // Every directory on the way has a .tf file, so that only the modules directory decides
+        for (const directory of [
+          '.',
+          'vpc',
+          'terraform',
+          'terraform/vpc',
+          'terraform/modules',
+          'terraform/modules/vpc',
+          'terraform/modules-legacy/vpc',
+        ]) {
+          mkdirSync(join(tmpDir, directory), { recursive: true });
+          writeFileSync(join(tmpDir, directory, 'main.tf'), '');
+        }
+      });
+
+      it.each(['terraform/modules/vpc/main.tf', 'terraform/modules/vpc/templates/user-data.sh'])(
+        'should return the path from the workspace root for %s',
+        (filePath) => {
+          expect(getRelativeTerraformModulePathFromFilePath(filePath, tmpDir, 'terraform/modules')).toBe(
+            'terraform/modules/vpc',
+          );
+        },
+      );
+
+      it.each([
+        { reason: 'in the workspace root', filePath: 'main.tf' },
+        { reason: 'in a directory with the same name as a module', filePath: 'vpc/main.tf' },
+        { reason: 'in the parent of the modules directory', filePath: 'terraform/main.tf' },
+        { reason: 'next to the modules directory', filePath: 'terraform/vpc/main.tf' },
+        { reason: 'in a directory whose name starts the same', filePath: 'terraform/modules-legacy/vpc/main.tf' },
+        { reason: 'in the modules directory itself', filePath: 'terraform/modules/main.tf' },
+        { reason: 'below the modules directory, outside of any module', filePath: 'terraform/modules/docs/guide.md' },
+      ])('should return null for a file $reason', ({ filePath }) => {
+        expect(getRelativeTerraformModulePathFromFilePath(filePath, tmpDir, 'terraform/modules')).toBeNull();
+      });
+
+      it('should not read directories above the workspace for a file outside the modules directory', () => {
+        // The user of a self-hosted runner may be allowed to enter such a directory, but not to list it
+        const homeDir = join(tmpDir, 'home');
+        mkdirSync(join(homeDir, 'workspace', 'modules'), { recursive: true });
+        chmodSync(homeDir, 0o311);
+
+        try {
+          expect(
+            getRelativeTerraformModulePathFromFilePath('README.md', join(homeDir, 'workspace'), 'modules'),
+          ).toBeNull();
+        } finally {
+          chmodSync(homeDir, 0o755);
+        }
+      });
     });
 
     it('should handle files with various extensions', () => {

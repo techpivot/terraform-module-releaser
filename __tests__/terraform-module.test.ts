@@ -6,7 +6,7 @@ import { context } from '@/mocks/context';
 import { TerraformModule } from '@/terraform-module';
 import { createMockTerraformModule, createMockTags } from '@/tests/helpers/terraform-module';
 import type { CommitDetails, GitHubRelease } from '@/types';
-import { RELEASE_REASON, RELEASE_TYPE, RELEASE_TYPE_SOURCE } from '@/utils/constants';
+import { RELEASE_REASON, RELEASE_TYPE, RELEASE_TYPE_SOURCE, VALID_TAG_DIRECTORY_SEPARATORS } from '@/utils/constants';
 import { endGroup, info, startGroup } from '@actions/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -93,6 +93,150 @@ describe('TerraformModule', () => {
       // because relative() would return '../../../external-module-xxx/aws/bucket'
       expect(module.name).toBe(TerraformModule.getTerraformModuleNameFromRelativePath(moduleDir));
       expect(module.directory).toBe(moduleDir);
+    });
+  });
+
+  describe('with a modules directory', () => {
+    it.each([
+      { name: 'a module', directory: 'modules', path: 'vpc', separator: '/', expected: 'vpc' },
+      { name: 'a nested module', directory: 'modules', path: 'aws/vpc', separator: '/', expected: 'aws/vpc' },
+      { name: 'another separator', directory: 'modules', path: 'aws/vpc', separator: '-', expected: 'aws-vpc' },
+      { name: 'a nested directory', directory: 'terraform/modules', path: 'vpc', separator: '/', expected: 'vpc' },
+      {
+        name: 'the same name twice',
+        directory: 'modules',
+        path: 'modules/vpc',
+        separator: '/',
+        expected: 'modules/vpc',
+      },
+    ])(
+      'should leave the modules directory out of the module name: $name',
+      ({ directory, path, separator, expected }) => {
+        config.set({ modulesDirectory: directory, tagDirectorySeparator: separator });
+
+        const module = new TerraformModule(join(tmpDir, directory, path));
+
+        expect(module.name).toBe(expected);
+        expect(module.directory).toBe(join(tmpDir, directory, path));
+      },
+    );
+
+    it('should use the whole path as the name of a module outside the modules directory', () => {
+      config.set({ modulesDirectory: 'modules' });
+
+      const module = new TerraformModule(join(tmpDir, 'aws/vpc'));
+
+      expect(module.name).toBe(TerraformModule.getTerraformModuleNameFromRelativePath(join(tmpDir, 'aws/vpc')));
+    });
+
+    it.each([
+      'aws/vpc/v1.0.0',
+      'aws-vpc-1.0.0',
+      // From before the input was set, in every tag format
+      'modules/aws/vpc/v1.0.0',
+      'modules/aws/vpc/1.0.0',
+      'modules-aws-vpc-v1.0.0',
+      'modules_aws_vpc_v1.0.0',
+      'modules.aws.vpc.v1.0.0',
+      'modules/aws/vpc-v1.0.0',
+    ])('should associate the tag %s with the module aws/vpc', (tag) => {
+      config.set({ modulesDirectory: 'modules' });
+
+      expect(TerraformModule.isModuleAssociatedWithTag('aws/vpc', tag)).toBe(true);
+    });
+
+    it.each([
+      'vpc/v1.0.0',
+      'modules/vpc/v1.0.0',
+      'modules/gcp/vpc/v1.0.0',
+      'modules/aws/vpc-endpoint/v1.0.0',
+      'modules/modules/aws/vpc/v1.0.0',
+      'legacy/aws/vpc/v1.0.0',
+      'legacy-modules/aws/vpc/v1.0.0',
+      'modules/aws/vpc',
+    ])('should not associate the tag %s with the module aws/vpc', (tag) => {
+      config.set({ modulesDirectory: 'modules' });
+
+      expect(TerraformModule.isModuleAssociatedWithTag('aws/vpc', tag)).toBe(false);
+    });
+
+    it('should not associate tags that start with a directory when no modules directory is set', () => {
+      expect(TerraformModule.isModuleAssociatedWithTag('aws/vpc', 'modules/aws/vpc/v1.0.0')).toBe(false);
+    });
+
+    // The module in aws/vpc is named vpc. The name of the one in aws/aws-vpc looks like the full path of the first, and
+    // the name of the one in aws/aws/vpc is that path
+    it.each([
+      { name: 'its name', tag: 'vpc/v1.0.0', otherModule: 'aws-vpc', expected: true },
+      { name: 'its full path', tag: 'aws/vpc/v1.0.0', otherModule: 'aws-vpc', expected: true },
+      { name: 'its full path with other separators', tag: 'aws_vpc_v1.0.0', otherModule: 'aws-vpc', expected: true },
+      { name: 'the name of another module', tag: 'aws-vpc/v1.0.0', otherModule: 'aws-vpc', expected: false },
+      {
+        name: 'its full path and the name of another module',
+        tag: 'aws/vpc/v1.0.0',
+        otherModule: 'aws/vpc',
+        expected: true,
+      },
+    ])('should return $expected for the module vpc and a tag with $name', ({ tag, otherModule, expected }) => {
+      config.set({ modulesDirectory: 'aws' });
+
+      expect(TerraformModule.isModuleAssociatedWithTag('vpc', tag, new Set([otherModule, 'vpc']))).toBe(expected);
+    });
+
+    // A tag that no module owns is deleted, so setting the input must never lose one, not even when the separator
+    // changes at the same time
+    it.each([
+      { name: 'plain names', modulesDirectory: 'modules', path: 'aws/vpc' },
+      { name: 'a nested directory and a hyphen', modulesDirectory: 'terraform/modules', path: 'aws/s3-bucket' },
+      { name: 'every separator', modulesDirectory: 'terraform.d/my_modules', path: 'null/label.v2' },
+      { name: 'a leading separator', modulesDirectory: '_shared', path: 'vpc' },
+      { name: 'separators next to the slashes', modulesDirectory: 'modules_', path: '_internal/vpc_' },
+      { name: 'characters that tags cannot have', modulesDirectory: 'Terraform Modules', path: 'AWS/VPC (Endpoint)' },
+      { name: 'a directory that leaves no name', modulesDirectory: '_', path: 'vpc' },
+    ])('should keep every tag a module had before: $name', ({ modulesDirectory, path }) => {
+      const directory = join(tmpDir, modulesDirectory, path);
+
+      for (const separatorBefore of VALID_TAG_DIRECTORY_SEPARATORS) {
+        config.set({ modulesDirectory: '', tagDirectorySeparator: separatorBefore });
+        const tags = createMockTags([`${new TerraformModule(directory).name}${separatorBefore}v1.2.3`]);
+
+        for (const tagDirectorySeparator of VALID_TAG_DIRECTORY_SEPARATORS) {
+          config.set({ modulesDirectory, tagDirectorySeparator });
+          const modules = [new TerraformModule(directory)];
+
+          expect(TerraformModule.getTagsToDelete(tags, modules)).toEqual([]);
+        }
+      }
+    });
+
+    it('should continue the version of the highest tag, whichever name that tag has', () => {
+      config.set({ modulesDirectory: 'modules' });
+
+      const module = createMockTerraformModule({
+        directory: join(tmpDir, 'modules/aws/vpc'),
+        commitMessages: ['feat: add subnets'],
+        tags: ['modules/aws/vpc/v1.9.0', 'aws/vpc/v1.2.0', 'modules/aws/vpc/v1.10.0'],
+      });
+
+      expect(module.tags.map((tag) => tag.name)).toEqual([
+        'modules/aws/vpc/v1.10.0',
+        'modules/aws/vpc/v1.9.0',
+        'aws/vpc/v1.2.0',
+      ]);
+      expect(module.getReleaseTag()).toBe('aws/vpc/v1.11.0');
+    });
+
+    it('should delete the tags and releases of removed modules, under either name, and of other directories', () => {
+      config.set({ modulesDirectory: 'modules' });
+      const modules = [createMockTerraformModule({ directory: join(tmpDir, 'modules/aws/vpc') })];
+      const orphans = ['aws/rds/v1.1.0', 'environments/prod/v1.0.0', 'modules/aws/rds/v1.0.0'];
+      const allTags = [...orphans, 'aws/vpc/v1.1.0', 'modules/aws/vpc/v1.0.0'];
+      const allReleases = allTags.map((tagName, id) => ({ id, title: tagName, tagName, body: '' }));
+
+      expect(TerraformModule.getTagsToDelete(createMockTags(allTags), modules)).toEqual(orphans);
+      expect(TerraformModule.getReleasesToDelete(allReleases, modules).map((release) => release.tagName)).toEqual(
+        orphans,
+      );
     });
   });
 

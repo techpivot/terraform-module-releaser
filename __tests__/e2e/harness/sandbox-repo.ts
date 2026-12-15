@@ -287,6 +287,17 @@ export class SandboxRepo extends Repository {
   }
 
   /**
+   * Renders the change that gives the workflow other options, for a pull request that changes the action's inputs. The
+   * runs of that pull request use them already, the way GitHub runs `pull_request` workflows.
+   *
+   * @param options - Inputs of the action step, and access of the token
+   * @returns The workflow, by path
+   */
+  renderWorkflowChange(options: WorkflowOptions): FileChanges {
+    return { [WORKFLOW_PATH]: renderWorkflow(inject('e2e').actionRef, options) };
+  }
+
+  /**
    * Commits file changes to a new branch, and opens a pull request from it into main.
    *
    * @param options - The branch, title, commit message, and file changes

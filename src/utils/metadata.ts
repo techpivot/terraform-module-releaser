@@ -11,6 +11,12 @@ const requiredString = (configKey: keyof Config): ActionInputMetadata => ({
   type: 'string',
 });
 
+const optionalString = (configKey: keyof Config): ActionInputMetadata => ({
+  configKey,
+  required: false,
+  type: 'string',
+});
+
 const requiredBoolean = (configKey: keyof Config): ActionInputMetadata => ({
   configKey,
   required: true,
@@ -54,6 +60,7 @@ export const ACTION_INPUTS: Record<string, ActionInputMetadata> = {
   'wiki-sidebar-changelog-max': requiredNumber('wikiSidebarChangelogMax'),
   'wiki-usage-template': requiredString('wikiUsageTemplate'),
   'disable-branding': requiredBoolean('disableBranding'),
+  'modules-directory': optionalString('modulesDirectory'),
   'module-path-ignore': optionalArray('modulePathIgnore'),
   'module-change-exclude-patterns': optionalArray('moduleChangeExcludePatterns'),
   'module-asset-exclude-patterns': optionalArray('moduleAssetExcludePatterns'),

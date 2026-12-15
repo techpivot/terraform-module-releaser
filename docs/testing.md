@@ -92,7 +92,7 @@ fakes: that a core flow works against the real ones.
 | `release-plan.e2e.ts`   | One plan comment across pushes; nothing released without a merge; the error of a read-only token |
 | `self-healing.e2e.ts`   | A re-run restores a deleted release, and a re-run of an old pull request deletes nothing         |
 | `module-removal.e2e.ts` | Tags and releases of a removed module are announced, then deleted                                |
-| `inputs.e2e.ts`         | Inputs arrive from the workflow and reach the tags, releases, and outputs                        |
+| `inputs.e2e.ts`         | Inputs reach the tags, releases, and outputs; `modules-directory`, set later, keeps old tags     |
 | `wiki.e2e.ts`           | terraform-docs runs, and the wiki gets its pages; the error when the wiki is not initialized     |
 
 So a change needs an end-to-end test only when it adds or changes a core flow, or depends on how GitHub, Git, or

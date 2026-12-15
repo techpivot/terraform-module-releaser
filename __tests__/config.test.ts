@@ -192,6 +192,36 @@ describe('config', () => {
       );
     });
 
+    it.each([
+      { reason: 'the repository root', value: '.', expected: '' },
+      { reason: 'the repository root with a slash', value: './', expected: '' },
+      { reason: 'a directory', value: 'modules', expected: 'modules' },
+      { reason: 'a leading "./" and a trailing slash', value: './modules/', expected: 'modules' },
+      { reason: 'a nested directory', value: 'terraform/modules', expected: 'terraform/modules' },
+      { reason: 'repeated slashes', value: 'terraform//modules//', expected: 'terraform/modules' },
+      { reason: 'a ".." that stays inside the repository', value: 'live/../modules', expected: 'modules' },
+      { reason: 'a name that starts with two dots', value: '..modules', expected: '..modules' },
+    ])('should normalize a modules-directory with $reason', ({ value, expected }) => {
+      setupTestInputs({ 'modules-directory': value });
+      expect(getConfig().modulesDirectory).toBe(expected);
+    });
+
+    it.each([
+      { reason: 'an absolute path', value: '/modules' },
+      { reason: 'the root of the file system', value: '/' },
+      { reason: 'the parent of the repository', value: '..' },
+      { reason: 'a directory next to the repository', value: '../modules' },
+      { reason: 'a path that leaves the repository halfway', value: 'modules/../../modules' },
+      { reason: 'a path with backslashes that leaves the repository', value: '..\\modules' },
+    ])('should throw error for a modules-directory with $reason', ({ value }) => {
+      setupTestInputs({ 'modules-directory': value });
+      expect(() => getConfig()).toThrow(
+        new TypeError(
+          `Invalid modules-directory '${value}'. Must be a path relative to the repository root, such as 'modules'`,
+        ),
+      );
+    });
+
     it('should throw error for invalid tag directory separator length', () => {
       setupTestInputs({ 'tag-directory-separator': 'ab' });
       expect(() => getConfig()).toThrow(new TypeError('Tag directory separator must be exactly one character'));
@@ -342,6 +372,7 @@ describe('config', () => {
       expect(config.wikiSidebarChangelogMax).toBe(5);
       expect(config.disableBranding).toBe(false);
       expect(config.githubToken).toBe('ghp_test_token_2c6912E7710c838347Ae178B4');
+      expect(config.modulesDirectory).toBe('');
       expect(config.modulePathIgnore).toEqual([]);
       expect(config.moduleChangeExcludePatterns).toEqual(['.gitignore', '*.md', '*.tftest.hcl', 'tests/**']);
       expect(config.moduleAssetExcludePatterns).toEqual(['.gitignore', '*.md', '*.tftest.hcl', 'tests/**']);
@@ -364,6 +395,7 @@ describe('config', () => {
         ['Delete Legacy Tags: true'],
         ['Disable Wiki: false'],
         ['Wiki Sidebar Changelog Max: 5'],
+        ['Modules Directory: '],
         ['Module Paths to Ignore: '],
         ['Module Change Exclude Patterns: .gitignore, *.md, *.tftest.hcl, tests/**'],
         ['Module Asset Exclude Patterns: .gitignore, *.md, *.tftest.hcl, tests/**'],

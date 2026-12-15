@@ -127,6 +127,21 @@ inputs:
       or where third-party branding is undesirable.
     required: true
     default: "false"
+  modules-directory:
+    description: >
+      The directory that contains the Terraform modules, relative to the repository root, such as "modules" or
+      "terraform/modules". When set, only directories below it are modules, and its path is left out of their names,
+      tags, releases, and wiki pages: with "modules", the module in modules/aws/vpc is released as aws/vpc/v1.0.0
+      instead of modules/aws/vpc/v1.0.0. When empty (the default), modules can be anywhere in the repository.
+
+      Modules below the directory keep the releases they already have, and their versions continue. Releases of other
+      directories no longer belong to a module, so delete-legacy-tags deletes them. See "Directory Structure Best
+      Practices" in the README before setting this in a repository that has releases, and before changing it later.
+
+      The run fails when there is no module below the directory. Patterns in module-path-ignore stay relative to the
+      repository root.
+    required: false
+    default: ""
   module-path-ignore:
     description: >
       A comma-separated list of module paths to completely ignore during processing. Paths matching these patterns will

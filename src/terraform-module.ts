@@ -1,4 +1,4 @@
-import { relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { computeReleaseType, higherPriorityReleaseType } from '@/commit-analyzer';
 import { config } from '@/config';
 import { context } from '@/context';
@@ -50,11 +50,12 @@ export class TerraformModule {
   constructor(directory: string) {
     this.directory = directory;
 
-    // Handle modules outside workspace directory (primarily for testing scenarios)
+    // Name the module after its path below the modules directory, which is the workspace directory by default.
+    // Handle modules outside it (primarily for testing scenarios)
     // Falls back to directory name when relative path contains '../'
-    const relativePath = relative(context.workspaceDir, directory);
+    const relativePath = relative(join(context.workspaceDir, config.modulesDirectory), directory);
 
-    // If relative path starts with '../', the module is outside the workspace directory
+    // If relative path starts with '../', the module is outside the modules directory
     // Fall back to using the directory name directly to avoid invalid module names
     const pathForModuleName = relativePath.startsWith('../') ? directory : relativePath;
 
@@ -718,11 +719,17 @@ export class TerraformModule {
    * Supports multiple directory separators and handles cases where tagging schemes
    * may have changed over time (e.g., from 'module-name/v1.0.0' to 'module-name-v1.1.0').
    *
+   * With `modules-directory` set, tags that still start with that directory belong to the module as well (e.g.,
+   * 'modules/aws/vpc/v1.0.0' to 'aws/vpc'). Without this, setting the input would restart every version and make the
+   * cleanup of legacy tags delete every tag and release from before.
+   *
    * @param {string} moduleName - The Terraform module name (assumed to be cleaned)
    * @param {string} tag - The tag to check
+   * @param {ReadonlySet<string>} [moduleNames] - The names of all modules. Pass them to find the tags of one module:
+   *   a tag that has exactly the name of another module is then not taken for an old tag of this one
    * @returns {boolean} True if the tag belongs to the module and has valid version format
    */
-  public static isModuleAssociatedWithTag(moduleName: string, tag: string): boolean {
+  public static isModuleAssociatedWithTag(moduleName: string, tag: string, moduleNames?: ReadonlySet<string>): boolean {
     // Use the existing MODULE_TAG_REGEX to parse the tag and extract module name + version
     const match = MODULE_TAG_REGEX.exec(tag);
     if (!match) {
@@ -750,7 +757,28 @@ export class TerraformModule {
     };
 
     // Compare the normalized names to determine if they match
-    return normalizeName(moduleName) === normalizeName(moduleNameFromTag);
+    const normalizedName = normalizeName(moduleName);
+    const normalizedNameFromTag = normalizeName(moduleNameFromTag);
+    if (normalizedNameFromTag === normalizedName) {
+      return true;
+    }
+
+    // Otherwise the tag may be from before `modules-directory` was set, when the module's name started with that
+    // directory. Compare the end first: it is cheap and rules out almost every tag, which adds up with thousands of them
+    if (config.modulesDirectory === '' || !normalizedNameFromTag.endsWith(`${NORMALIZE_SEPARATOR}${normalizedName}`)) {
+      return false;
+    }
+
+    const oldModuleName = TerraformModule.getTerraformModuleNameFromRelativePath(
+      `${config.modulesDirectory}/${moduleName}`,
+    );
+    if (normalizedNameFromTag !== normalizeName(oldModuleName)) {
+      return false;
+    }
+
+    // With the modules in aws/vpc and aws/aws-vpc, 'aws/vpc/v1.0.0' is an old tag of the first one. 'aws-vpc/v1.0.0' could
+    // be one as well, from when the separator was '-', but it has the name of the second one
+    return moduleNameFromTag === oldModuleName || !moduleNames?.has(moduleNameFromTag);
   }
 
   /**
@@ -758,10 +786,15 @@ export class TerraformModule {
    *
    * @param {string} moduleName - The Terraform module name to find current tags
    * @param {GitHubTag[]} allTags - An array of all available tags
+   * @param {ReadonlySet<string>} [moduleNames] - The names of all modules (see {@link isModuleAssociatedWithTag})
    * @returns {GitHubTag[]} An array of all matching tags for the module
    */
-  public static getTagsForModule(moduleName: string, allTags: GitHubTag[]): GitHubTag[] {
-    return allTags.filter((tag) => TerraformModule.isModuleAssociatedWithTag(moduleName, tag.name));
+  public static getTagsForModule(
+    moduleName: string,
+    allTags: GitHubTag[],
+    moduleNames?: ReadonlySet<string>,
+  ): GitHubTag[] {
+    return allTags.filter((tag) => TerraformModule.isModuleAssociatedWithTag(moduleName, tag.name, moduleNames));
   }
 
   /**
@@ -769,10 +802,17 @@ export class TerraformModule {
    *
    * @param {string} moduleName - The Terraform module name to find current releases
    * @param {GitHubRelease[]} allReleases - An array of all available GitHub releases
+   * @param {ReadonlySet<string>} [moduleNames] - The names of all modules (see {@link isModuleAssociatedWithTag})
    * @returns {GitHubRelease[]} An array of all matching releases for the module
    */
-  public static getReleasesForModule(moduleName: string, allReleases: GitHubRelease[]): GitHubRelease[] {
-    return allReleases.filter((release) => TerraformModule.isModuleAssociatedWithTag(moduleName, release.tagName));
+  public static getReleasesForModule(
+    moduleName: string,
+    allReleases: GitHubRelease[],
+    moduleNames?: ReadonlySet<string>,
+  ): GitHubRelease[] {
+    return allReleases.filter((release) =>
+      TerraformModule.isModuleAssociatedWithTag(moduleName, release.tagName, moduleNames),
+    );
   }
 
   /**

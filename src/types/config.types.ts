@@ -122,6 +122,13 @@ export interface Config {
   githubToken: string;
 
   /**
+   * The directory that contains the Terraform modules, relative to the workspace directory (e.g., `terraform/modules`),
+   * or an empty string when modules can be anywhere. Only directories below it are modules, and its path is left out of
+   * their names. Always normalized: no leading `./` and no trailing slash.
+   */
+  modulesDirectory: string;
+
+  /**
    * A list of module paths to completely ignore when processing. Any module whose path matches
    * one of these patterns will not be processed for versioning, release, or documentation.
    * Paths are relative to the workspace directory.

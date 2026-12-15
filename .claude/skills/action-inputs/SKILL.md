@@ -15,7 +15,8 @@ silently does nothing.
 
 1. `action.yml` — add/update the input: description, `required`, `default`
 1. `src/utils/metadata.ts` — `ACTION_INPUTS` entry mapping the kebab-case input name to its camelCase config key; use
-   the factory helpers (`requiredString`, `requiredBoolean`, `requiredArray`, `requiredNumber`, `optionalArray`)
+   the factory helpers (`requiredString`, `requiredBoolean`, `requiredArray`, `requiredNumber`, `optionalString`,
+   `optionalArray`)
 1. `src/types/config.types.ts` — add the camelCase key to the `Config` interface (re-exported via `src/types/index.ts`)
 1. `src/config.ts` — add validation if the input has constrained values (e.g., allowed separators, enum-like modes)
 1. Wire the value into the consuming code path

@@ -33,11 +33,13 @@ Runs in parallel after initialization:
 
 Three-phase discovery in `src/parser.ts`:
 
-1. **Discover** — Recursively find all directories containing `.tf` files in the workspace, filtering out paths matching
-   `module-path-ignore` patterns
+1. **Discover** — Recursively find all directories containing `.tf` files in the workspace, or only those below
+   `modules-directory` when that input is set, filtering out paths matching `module-path-ignore` patterns. With
+   `modules-directory` set, finding nothing is an error, because a typo would otherwise make every module look deleted
 2. **Instantiate** — Create a `TerraformModule` instance per discovered directory, associating matching tags and
    releases
-3. **Map commits** — Analyze each commit's changed files to determine which modules are affected
+3. **Map commits** — Analyze each commit's changed files to determine which modules are affected. A file outside
+   `modules-directory` affects none
 
 ### Event Handling
 
@@ -123,7 +125,8 @@ Key behaviors:
 ### Config Singleton (`src/config.ts`)
 
 - Reads GitHub Action inputs via `@actions/core.getInput()` and `getBooleanInput()`
-- Validates: tag separator (must be `/`, `-`, `_`, or `.`), SemVer level, module ref mode
+- Validates: tag separator (must be `/`, `-`, `_`, or `.`), SemVer level, module ref mode, modules directory (must be
+  inside the repository)
 - Exposes `getConfig()` for direct access and `config` (Proxy) for ergonomic module-scope imports
 - `clearForTesting()` resets the cached instance
 
@@ -140,7 +143,9 @@ Key behaviors:
 
 - `parseTerraformModules(commits, tags, releases)` — Main entry point
 - Uses `findTerraformModuleDirectories()` for recursive `.tf` file discovery
-- Applies `module-path-ignore` patterns via minimatch
+- Applies `module-path-ignore` patterns via minimatch, always relative to the workspace root
+- Limits modules and changed files to `modules-directory`. Modules are named relative to it, but keep their full path in
+  `TerraformModule.directory`, which releases, the wiki, and the `path` outputs use
 - Deduplicates commits to modules (a commit may touch files in multiple modules)
 
 ### Release Creation (`src/releases.ts`)
@@ -203,7 +208,9 @@ not, obsolete tag/release cleanup and wiki regeneration are gated on the checkou
 ### Tag Normalization
 
 `TerraformModule.isModuleAssociatedWithTag()` normalizes all valid separators to a common character before comparison.
-This handles repositories that may have changed their tagging scheme over time (e.g., from `/` to `-`).
+This handles repositories that may have changed their tagging scheme over time (e.g., from `/` to `-`). With
+`modules-directory` set, it also accepts tags that still start with that directory, from before the input was set. See
+[tagging.md](tagging.md#tag-to-module-matching-normalization).
 
 ### Wiki Unicode Slugs
 

@@ -223,6 +223,64 @@ can still write to the wiki through the workflow token. See [SECURITY.md](./SECU
       └── label
   ```
 
+- If the repository holds more than modules, such as documentation or live configurations, keep the modules together in
+  one directory and set `modules-directory` to it:
+
+  ```shell
+  ├── docs
+  ├── environments
+  │   └── prod
+  └── modules
+      ├── aws
+      │   └── vpc
+      └── null
+          └── label
+  ```
+
+With `modules-directory: modules`, only directories below `modules` are modules, so `environments/prod` is not one, even
+though it contains `.tf` files. The directory itself is left out of module names, tags, releases, and wiki pages:
+`modules/aws/vpc` is released as `aws/vpc/v1.0.0`.
+
+**Key details**
+
+- The path is relative to the repository root, spelled exactly as it is there. It can be nested, such as
+  `terraform/modules`. The run fails when there is no module below it, so that a typo cannot make every module look
+  deleted.
+- Only one directory can be set. Do not run the action twice to cover two directories: each run would delete the other
+  one's tags and releases, because they belong to none of its own modules.
+- `module-path-ignore` patterns are still relative to the repository root, such as `modules/aws/vpc/examples/**`.
+- Wiki pages and the module names in the [outputs](#outputs) change to the short names. The paths in the outputs stay
+  the same.
+
+**In a repository that already has releases**
+
+A module owns the tags with its current short name and those with its current full path. Versions continue from the
+highest of them, and a module that keeps none starts over. Any other tag belongs to no module:
+
+| Change                                        | Tags the module keeps    | Tags that belong to no module                 |
+| --------------------------------------------- | ------------------------ | --------------------------------------------- |
+| Set `modules-directory: modules`              | `modules/aws/vpc/v1.2.0` | Those of modules that are not below `modules` |
+| Later: rename `modules`, in the input as well | `aws/vpc/v1.3.0`         | `modules/aws/vpc/v1.2.0`                      |
+| Later: remove the input, or change it alone   | `modules/aws/vpc/v1.2.0` | `aws/vpc/v1.3.0`                              |
+
+> **Warning**: With `delete-legacy-tags` enabled (the default), tags that belong to no module are deleted, together with
+> their releases, when the next pull request merges. Before you merge, the release plan lists them.
+
+- Setting the input releases nothing by itself. Each module gets its first short tag the next time it changes, such as
+  `aws/vpc/v1.2.1` after `modules/aws/vpc/v1.2.0`.
+- Modules can move into the directory in the pull request that sets the input. One that keeps its path, such as
+  `aws/vpc` moving to `modules/aws/vpc`, also keeps its name, tags, and versions. One that does not, such as `infra/vpc`
+  moving to `modules/vpc`, gets a new name and starts over. So does one that moves in an earlier pull request, or with a
+  version of the action that does not know this input yet, because GitHub ignores unknown inputs.
+- Make no other changes to the modules in that pull request. GitHub lists a moved file only under its new path, so
+  earlier commits to the old one do not count toward the version.
+- Check that no short name is in use already. Tags of a directory outside with the same path, such as `vpc` next to
+  `modules/vpc`, or of another tool, such as `vpc-2.0.0`, count as releases of the module `vpc`. Its next version is
+  then higher than theirs, and its wiki page can point to their code. To remove the releases of such a directory first,
+  merge a pull request that adds it to `module-path-ignore`, and set `modules-directory` in the next one.
+- If the action runs on several branches, set `delete-legacy-tags: false` on all of them until each has the same layout
+  and this input. Every run deletes the tags that its own branch does not know.
+
 ## Input Parameters
 
 Every input has a default, so none are required.
@@ -243,6 +301,7 @@ Every input has a default, so none are required.
 | `wiki-usage-template`            | Multi-line template that replaces the "Usage" section of each module's wiki page. Supports variables such as `{{module_name}}` and `{{latest_tag}}`.<br><sub>[Details](#configuring-the-wiki-usage-template)</sub>                                                                                                                                                                                          | [See below](#configuring-the-wiki-usage-template) |
 | `github_token`                   | Token for GitHub API and Git operations. The workflow token is injected automatically; override it only if you need a different identity.                                                                                                                                                                                                                                                                   | `${{ github.token }}`                             |
 | `disable-branding`               | Omit the link to this action's repository at the bottom of pull request comments. Leaving it enabled supports the project.                                                                                                                                                                                                                                                                                  | `false`                                           |
+| `modules-directory`              | Directory that contains the modules, relative to the repository root, such as `modules` or `terraform/modules`. Only directories below it are modules, and its path is left out of their names, tags, and releases.<br><sub>[Details](#directory-structure-best-practices)</sub>                                                                                                                            | `` (empty string)                                 |
 | `module-path-ignore`             | Comma-separated glob patterns, relative to the repository root, of module paths to ignore entirely. Matching modules are never versioned, released, or documented.<br><sub>[Details](#understanding-the-filtering-options)</sub>                                                                                                                                                                            | `` (empty string)                                 |
 | `module-change-exclude-patterns` | Comma-separated glob patterns, relative to each module directory, of files whose changes do not trigger a release.<br><sub>[Details](#understanding-the-filtering-options)</sub>                                                                                                                                                                                                                            | `.gitignore,*.md,*.tftest.hcl,tests/**`           |
 | `module-asset-exclude-patterns`  | Comma-separated glob patterns, relative to each module directory, of files left out of the module's release (the contents of its tag). Does not affect versioning.<br><sub>[Details](#understanding-the-filtering-options)</sub>                                                                                                                                                                            | `.gitignore,*.md,*.tftest.hcl,tests/**`           |
@@ -365,6 +424,9 @@ modules you publish:
 - Documentation-focused modules (`**/docs/**`)
 - Any other directory with Terraform files that should not be versioned, such as root modules kept in the same
   repository
+
+If all your modules are below one directory, [`modules-directory`](#directory-structure-best-practices) excludes
+everything else without a pattern.
 
 **Key details**
 
@@ -559,6 +621,7 @@ jobs:
           delete-legacy-tags: true
           disable-wiki: false
           wiki-sidebar-changelog-max: 10
+          # modules-directory: modules # Only if all modules are below one directory
           module-path-ignore: path/to/ignore1,path/to/ignore2
           module-change-exclude-patterns: .gitignore,*.md,docs/**,examples/**,*.tftest.hcl,tests/**
           module-asset-exclude-patterns: .gitignore,*.md,*.tftest.hcl,tests/**
