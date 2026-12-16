@@ -55,7 +55,7 @@
     "@octokit/request-error": "^7.1.2",
     "conventional-commits-parser": "^7.1.5",
     "js-yaml": "^5.5.1",
-    "minimatch": "^11.0.12",
+    "minimatch": "^11.0.13",
     "p-limit": "^7.3.3",
     "which": "^7.0.0"
   },
