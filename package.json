@@ -60,17 +60,17 @@
     "which": "^7.0.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.10",
+    "@biomejs/biome": "^2.6.11",
     "@octokit/types": "^18.0.0",
     "@types/conventional-commits-parser": "^5.0.2",
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "@types/which": "^3.0.4",
-    "@vercel/ncc": "^0.45.0",
+    "@vercel/ncc": "^0.45.1",
     "@vitest/coverage-v8": "^5.1.2",
     "make-coverage-badge": "^1.2.0",
-    "openai": "^7.71.0",
+    "openai": "^7.74.0",
     "ts-deepmerge": "^8.0.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },
