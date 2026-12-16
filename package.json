@@ -61,7 +61,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
-    "@octokit/types": "^18.0.0",
+    "@octokit/types": "^19.0.0",
     "@types/conventional-commits-parser": "^5.0.2",
     "@types/node": "^24.19.5",
     "@types/which": "^3.0.4",
