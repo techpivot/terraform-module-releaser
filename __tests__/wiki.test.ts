@@ -245,10 +245,13 @@ describe('wiki', async () => {
 
   describe('generateWikiFiles()', () => {
     beforeAll(() => {
-      // We generate some console.log statements when installing terraform-docs. Let's keep the tests cleaner
+      // We generate some console.log statements when installing terraform-docs, and terraform-docs prints its version.
+      // Let's keep the tests cleaner
       vi.spyOn(console, 'log').mockImplementation(() => {});
+      vi.mocked(execFileSync).mockImplementation((file, args, options) =>
+        originalExecFileSync(file, args, { ...options, stdio: 'pipe' }),
+      );
 
-      vi.mocked(execFileSync).mockImplementation(originalExecFileSync);
       // Actually install terraform-docs as we're actually going to generate using terraform docs.
       terraformDocs.installTerraformDocs(config.terraformDocsVersion);
     }, 60_000);

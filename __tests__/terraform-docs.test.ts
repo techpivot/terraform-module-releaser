@@ -286,8 +286,11 @@ describe('terraform-docs', async () => {
       const realFs = (await vi.importActual('node:fs')) as typeof import('node:fs');
       const realWhich = (await vi.importActual('which')) as typeof import('which');
 
-      // Replace mock implementations with real ones
-      mockExecFileSync.mockImplementation(realChildProcess.execFileSync);
+      // Replace mock implementations with real ones. Capture what the programs print, so that the error of the download
+      // that has to fail does not look like a problem in the test log
+      mockExecFileSync.mockImplementation((file, args, options) =>
+        realChildProcess.execFileSync(file, args, { ...options, stdio: 'pipe' }),
+      );
       fsExistsSyncMock.mockImplementation(realFs.existsSync);
       mockFsUnlinkSync.mockImplementation(realFs.unlinkSync);
       mockFsMkdtempSync.mockImplementation(realFs.mkdtempSync);
