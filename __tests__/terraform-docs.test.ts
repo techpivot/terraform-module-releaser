@@ -138,12 +138,15 @@ describe('terraform-docs', async () => {
     const commands = {
       powershell: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
     };
+    // The module path of PowerShell 7, which Windows PowerShell must not inherit
+    const powershellOpts = { env: expect.not.objectContaining({ PSModulePath: expect.any(String) }) };
     const validCombinations = [
       { platform: 'win32', arch: 'x64' },
       { platform: 'win32', arch: 'arm64' },
     ];
 
     beforeEach(() => {
+      vi.stubEnv('PSModulePath', 'C:\\Program Files\\PowerShell\\7\\Modules');
       mockWhichSync.mockImplementation((command) => commands[command as keyof typeof commands]);
       mockFsMkdtempSync.mockReturnValue(tmpdir());
       mockFsRmSync.mockReturnValue(undefined);
@@ -170,14 +173,17 @@ describe('terraform-docs', async () => {
           [
             commands.powershell,
             ['-Command', `Invoke-WebRequest -UseBasicParsing -Uri "${downloadUrl}" -OutFile "./terraform-docs.zip"`],
+            powershellOpts,
           ],
           [
             commands.powershell,
             ['-Command', 'Expand-Archive -Path "./terraform-docs.zip" -DestinationPath "./terraform-docs" -Force'],
+            powershellOpts,
           ],
           [
             commands.powershell,
             ['-Command', `Write-Output ([System.IO.Path]::GetFullPath([System.Environment]::GetFolderPath('System')))`],
+            powershellOpts,
           ],
           [
             commands.powershell,
@@ -185,6 +191,7 @@ describe('terraform-docs', async () => {
               '-Command',
               `Move-Item -Path "./terraform-docs/terraform-docs.exe" -Destination "${systemDir}\\terraform-docs.exe" -Force`,
             ],
+            powershellOpts,
           ],
           [`${systemDir}\\terraform-docs.exe`, ['--version'], { stdio: 'inherit' }],
         ];

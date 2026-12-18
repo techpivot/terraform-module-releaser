@@ -165,22 +165,20 @@ export function installTerraformDocs(terraformDocsVersion: string): void {
 
     if (goPlatform === 'windows') {
       const powershellPath = which.sync('powershell');
+      // Windows PowerShell inherits the module path of a PowerShell 7 that started this process, for example in a workflow
+      // step, and then loads an Expand-Archive that fails in it. Without the variable it uses its own modules.
+      // @see https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_psmodulepath
+      const env = { ...process.env, PSModulePath: undefined };
+      const runPowershell = (command: string) => execFileSync(powershellPath, ['-Command', command], { env });
 
       info('Downloading terraform-docs...');
-      execFileSync(powershellPath, [
-        '-Command',
-        `Invoke-WebRequest -UseBasicParsing -Uri "${downloadUrl}" -OutFile "./terraform-docs.zip"`,
-      ]);
+      runPowershell(`Invoke-WebRequest -UseBasicParsing -Uri "${downloadUrl}" -OutFile "./terraform-docs.zip"`);
       info('Unzipping terraform-docs...');
-      execFileSync(powershellPath, [
-        '-Command',
-        `Expand-Archive -Path "./terraform-docs.zip" -DestinationPath "./terraform-docs" -Force`,
-      ]);
+      runPowershell(`Expand-Archive -Path "./terraform-docs.zip" -DestinationPath "./terraform-docs" -Force`);
       info('Getting Windows system dir...');
-      const systemDir = execFileSync(powershellPath, [
-        '-Command',
+      const systemDir = runPowershell(
         `Write-Output ([System.IO.Path]::GetFullPath([System.Environment]::GetFolderPath('System')))`,
-      ])
+      )
         .toString()
         .trim();
 
@@ -189,10 +187,9 @@ export function installTerraformDocs(terraformDocsVersion: string): void {
       const terraformDocsExePath = win32.join(systemDir, 'terraform-docs.exe');
 
       info(`Copying executable to system dir (${systemDir})...`);
-      execFileSync(powershellPath, [
-        '-Command',
+      runPowershell(
         `Move-Item -Path "./terraform-docs/terraform-docs.exe" -Destination "${terraformDocsExePath}" -Force`,
-      ]);
+      );
 
       // terraform-docs version v0.21.0 af31cc6 windows/amd64
       execFileSync(terraformDocsExePath, ['--version'], { stdio: 'inherit' });

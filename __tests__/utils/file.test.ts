@@ -491,30 +491,13 @@ describe('utils/file', () => {
     });
 
     it('should handle case sensitivity in ignore patterns', () => {
-      // Create module structure with different cases
-      const moduleDir1 = join(tmpDir, 'Modules', 'VPC');
-      const moduleDir2 = join(tmpDir, 'modules', 'vpc');
-      const exampleDir1 = join(tmpDir, 'Examples', 'Basic');
-      const exampleDir2 = join(tmpDir, 'examples', 'basic');
+      // Only the patterns differ in case: on Windows and macOS, two such directories would be one
+      const exampleDir = join(tmpDir, 'Examples', 'Basic');
+      mkdirSync(exampleDir, { recursive: true });
+      writeFileSync(join(exampleDir, 'main.tf'), 'module "vpc" { source = "../../modules/vpc" }');
 
-      mkdirSync(moduleDir1, { recursive: true });
-      mkdirSync(moduleDir2, { recursive: true });
-      mkdirSync(exampleDir1, { recursive: true });
-      mkdirSync(exampleDir2, { recursive: true });
-
-      // Create .tf files
-      writeFileSync(join(moduleDir1, 'main.tf'), 'resource "aws_vpc" "main" {}');
-      writeFileSync(join(moduleDir2, 'main.tf'), 'resource "aws_vpc" "main" {}');
-      writeFileSync(join(exampleDir1, 'main.tf'), 'module "vpc" { source = "../../Modules/VPC" }');
-      writeFileSync(join(exampleDir2, 'main.tf'), 'module "vpc" { source = "../../modules/vpc" }');
-
-      const result = findTerraformModuleDirectories(tmpDir, ['examples/**']);
-
-      expect(result).toHaveLength(3);
-      expect(result).toContain(moduleDir1);
-      expect(result).toContain(moduleDir2);
-      expect(result).toContain(exampleDir1); // Should not be ignored due to case difference
-      expect(result).not.toContain(exampleDir2);
+      expect(findTerraformModuleDirectories(tmpDir, ['examples/**'])).toEqual([exampleDir]);
+      expect(findTerraformModuleDirectories(tmpDir, ['Examples/**'])).toEqual([]);
     });
 
     describe('with a modules directory', () => {
