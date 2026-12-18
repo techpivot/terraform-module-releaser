@@ -165,16 +165,16 @@ export function installTerraformDocs(terraformDocsVersion: string): void {
 
     if (goPlatform === 'windows') {
       const powershellPath = which.sync('powershell');
-      // Windows PowerShell inherits the module path of a PowerShell 7 that started this process, for example in a workflow
-      // step, and then loads an Expand-Archive that fails in it. Without the variable it uses its own modules.
-      // @see https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_psmodulepath
-      const env = { ...process.env, PSModulePath: undefined };
-      const runPowershell = (command: string) => execFileSync(powershellPath, ['-Command', command], { env });
+      const runPowershell = (command: string) => execFileSync(powershellPath, ['-Command', command]);
 
       info('Downloading terraform-docs...');
       runPowershell(`Invoke-WebRequest -UseBasicParsing -Uri "${downloadUrl}" -OutFile "./terraform-docs.zip"`);
       info('Unzipping terraform-docs...');
-      runPowershell(`Expand-Archive -Path "./terraform-docs.zip" -DestinationPath "./terraform-docs" -Force`);
+      // Not with Expand-Archive: if PowerShell 7 started this process, as in a workflow step, Windows PowerShell takes that
+      // command from PowerShell 7, and it fails
+      runPowershell(
+        `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory("./terraform-docs.zip", "./terraform-docs")`,
+      );
       info('Getting Windows system dir...');
       const systemDir = runPowershell(
         `Write-Output ([System.IO.Path]::GetFullPath([System.Environment]::GetFolderPath('System')))`,
