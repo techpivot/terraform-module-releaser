@@ -165,12 +165,14 @@ describe('TerraformModule', () => {
     });
 
     // The module in aws/vpc is named vpc. The name of the one in aws/aws-vpc looks like the full path of the first, and
-    // the name of the one in aws/aws/vpc is that path
+    // the name of the one in aws/aws/vpc is that path. Only the name that another module uses now rules a tag out: with
+    // another separator, the tag may have come from either module, and losing it would restart this module's versions
     it.each([
       { name: 'its name', tag: 'vpc/v1.0.0', otherModule: 'aws-vpc', expected: true },
       { name: 'its full path', tag: 'aws/vpc/v1.0.0', otherModule: 'aws-vpc', expected: true },
       { name: 'its full path with other separators', tag: 'aws_vpc_v1.0.0', otherModule: 'aws-vpc', expected: true },
       { name: 'the name of another module', tag: 'aws-vpc/v1.0.0', otherModule: 'aws-vpc', expected: false },
+      { name: 'the old name of either module', tag: 'aws-vpc/v1.0.0', otherModule: 'aws/vpc', expected: true },
       {
         name: 'its full path and the name of another module',
         tag: 'aws/vpc/v1.0.0',

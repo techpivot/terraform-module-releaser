@@ -777,7 +777,9 @@ export class TerraformModule {
     }
 
     // With the modules in aws/vpc and aws/aws-vpc, 'aws/vpc/v1.0.0' is an old tag of the first one. 'aws-vpc/v1.0.0' could
-    // be one as well, from when the separator was '-', but it has the name of the second one
+    // be one as well, from when the separator was '-', but it has the name of the second one, which keeps adding such tags.
+    // Compare exact names here, unlike above: with another separator, the tag is an old one for both modules. Leaving it
+    // out could restart the versions of the module that it came from, while counting it twice only skips some
     return moduleNameFromTag === oldModuleName || !moduleNames?.has(moduleNameFromTag);
   }
 
