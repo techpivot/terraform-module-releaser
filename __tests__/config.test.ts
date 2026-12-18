@@ -210,6 +210,9 @@ describe('config', () => {
     it.each([
       { reason: 'an absolute path', value: '/modules' },
       { reason: 'the root of the file system', value: '/' },
+      { reason: 'an absolute Windows path', value: 'C:\\modules' },
+      { reason: 'an absolute Windows path with forward slashes', value: 'C:/modules' },
+      { reason: 'a Windows network path', value: '\\\\server\\share\\modules' },
       { reason: 'the parent of the repository', value: '..' },
       { reason: 'a directory next to the repository', value: '../modules' },
       { reason: 'a path that leaves the repository halfway', value: 'modules/../../modules' },

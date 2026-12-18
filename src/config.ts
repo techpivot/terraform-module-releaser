@@ -1,4 +1,4 @@
-import { isAbsolute, normalize } from 'node:path';
+import { normalize, win32 } from 'node:path';
 import type { Config } from '@/types';
 import {
   SEMVER_MODE,
@@ -48,7 +48,8 @@ export function clearConfigForTesting(): void {
  */
 function normalizeModulesDirectory(input: string): string {
   const directory = removeTrailingCharacters(normalize(input), ['/', '\\']);
-  if (isAbsolute(input) || directory.split(/[/\\]/).includes('..')) {
+  // The rules for Windows also recognize an absolute path on Linux, so the input is checked the same way on every runner
+  if (win32.isAbsolute(input) || directory.split(/[/\\]/).includes('..')) {
     throw new TypeError(
       `Invalid modules-directory '${input}'. Must be a path relative to the repository root, such as 'modules'`,
     );
