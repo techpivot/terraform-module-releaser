@@ -13,6 +13,8 @@ export default defineConfig({
     },
     setupFiles: ['__tests__/_setup'],
     include: ['__tests__/**/*.test.ts'],
+    // Two test files install terraform-docs for real. Windows does not replace a program while another test runs it.
+    fileParallelism: process.platform !== 'win32',
     forceRerunTriggers: ['**/vitest.config.*/**', '**/__mocks__/**/*', '__tests__/_setup.ts'],
     alias: {
       '@/tests/': `${resolve(import.meta.dirname, '__tests__')}/`,

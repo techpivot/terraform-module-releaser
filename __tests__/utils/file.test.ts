@@ -10,13 +10,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
 import {
   copyModuleContents,
   directoryExists,
   findModuleTerraformDocsConfig,
   findTerraformModuleDirectories,
-  getRelativeModuleFilePath,
   getRelativeTerraformModulePathFromFilePath,
   isTerraformDirectory,
   removeDirectoryContents,
@@ -576,7 +575,7 @@ describe('utils/file', () => {
 
       expect(result).toHaveLength(1);
       expect(result[0]).toBe(moduleDir);
-      expect(result[0]).toMatch(/^[\\/]/); // Should start with / or \ (absolute path)
+      expect(isAbsolute(result[0])).toBe(true);
     });
 
     it('should handle symlinks gracefully', () => {
@@ -608,7 +607,7 @@ describe('utils/file', () => {
       const absoluteFilePath = join(moduleDir, 'main.tf');
       const result = getRelativeTerraformModulePathFromFilePath(absoluteFilePath, tmpDir);
 
-      expect(result).toBe('modules/vpc');
+      expect(result).toBe(normalize('modules/vpc'));
     });
 
     it('should return relative path for file in nested terraform module directory', () => {
@@ -622,7 +621,7 @@ describe('utils/file', () => {
 
       const result = getRelativeTerraformModulePathFromFilePath(filePath, tmpDir);
 
-      expect(result).toBe('terraform/aws/networking/vpc');
+      expect(result).toBe(normalize('terraform/aws/networking/vpc'));
     });
 
     it('should traverse upward to find terraform module directory', () => {
@@ -638,7 +637,7 @@ describe('utils/file', () => {
 
       const result = getRelativeTerraformModulePathFromFilePath(scriptFile, tmpDir);
 
-      expect(result).toBe('modules/complex');
+      expect(result).toBe(normalize('modules/complex'));
     });
 
     it('should handle relative file paths', () => {
@@ -652,7 +651,7 @@ describe('utils/file', () => {
 
       const result = getRelativeTerraformModulePathFromFilePath(relativeFilePath, tmpDir);
 
-      expect(result).toBe('modules/storage');
+      expect(result).toBe(normalize('modules/storage'));
     });
 
     it('should return null when no terraform module directory is found', () => {
@@ -746,7 +745,7 @@ describe('utils/file', () => {
 
       const result = getRelativeTerraformModulePathFromFilePath(deepFile, tmpDir);
 
-      expect(result).toBe('infrastructure/aws/services/compute/ec2');
+      expect(result).toBe(normalize('infrastructure/aws/services/compute/ec2'));
     });
 
     it('should return the nearest of several nested module directories', () => {
@@ -755,7 +754,9 @@ describe('utils/file', () => {
         writeFileSync(join(tmpDir, directory, 'main.tf'), '');
       }
 
-      expect(getRelativeTerraformModulePathFromFilePath('modules/aws/vpc/main.tf', tmpDir)).toBe('modules/aws/vpc');
+      expect(getRelativeTerraformModulePathFromFilePath('modules/aws/vpc/main.tf', tmpDir)).toBe(
+        normalize('modules/aws/vpc'),
+      );
     });
 
     it('should return null for a file outside the workspace, even if it is in a module directory', () => {
@@ -789,7 +790,7 @@ describe('utils/file', () => {
         'should return the path from the workspace root for %s',
         (filePath) => {
           expect(getRelativeTerraformModulePathFromFilePath(filePath, tmpDir, 'terraform/modules')).toBe(
-            'terraform/modules/vpc',
+            normalize('terraform/modules/vpc'),
           );
         },
       );
@@ -836,20 +837,8 @@ describe('utils/file', () => {
         writeFileSync(filePath, `# ${fileName} content`);
 
         const result = getRelativeTerraformModulePathFromFilePath(filePath, tmpDir);
-        expect(result).toBe('modules/database');
+        expect(result).toBe(normalize('modules/database'));
       }
-    });
-  });
-
-  describe('getRelativeModuleFilePath()', () => {
-    it.each([
-      { name: 'a file in a top-level module', file: 'kms/main.tf', modulePath: 'kms', expected: 'main.tf' },
-      { name: 'a file in a nested module', file: 'aws/vpc/main.tf', modulePath: 'aws/vpc', expected: 'main.tf' },
-      { name: 'a file in a subdirectory', file: 'aws/vpc/tests/a.sh', modulePath: 'aws/vpc', expected: 'tests/a.sh' },
-      { name: 'a Windows module path', file: 'aws/vpc/tests/a.sh', modulePath: 'aws\\vpc', expected: 'tests/a.sh' },
-      { name: 'a subdirectory named like the module', file: 'vpc/vpc/a.sh', modulePath: 'vpc', expected: 'vpc/a.sh' },
-    ])('should return the path below the module for $name', ({ file, modulePath, expected }) => {
-      expect(getRelativeModuleFilePath(file, modulePath)).toBe(expected);
     });
   });
 

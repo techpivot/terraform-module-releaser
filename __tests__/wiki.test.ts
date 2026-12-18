@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import type { ExecFileSyncOptions } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, parse } from 'node:path';
 import { config } from '@/mocks/config';
 import { context } from '@/mocks/context';
 import { parseTerraformModules } from '@/parser';
@@ -251,7 +251,7 @@ describe('wiki', async () => {
       vi.mocked(execFileSync).mockImplementation(originalExecFileSync);
       // Actually install terraform-docs as we're actually going to generate using terraform docs.
       terraformDocs.installTerraformDocs(config.terraformDocsVersion);
-    });
+    }, 60_000);
 
     afterAll(() => {
       vi.mocked(execFileSync).mockImplementation(vi.fn());
@@ -566,7 +566,7 @@ describe('wiki', async () => {
       // Allow real execFileSync for terraform-docs but keep git calls (checkoutWiki) as no-ops
       vi.mocked(execFileSync).mockImplementation((...args: unknown[]) => {
         const [command] = args as [string];
-        if (typeof command === 'string' && basename(command) === 'git') {
+        if (typeof command === 'string' && parse(command).name === 'git') {
           return Buffer.from('');
         }
         return originalExecFileSync(...(args as Parameters<typeof originalExecFileSync>));
@@ -589,7 +589,7 @@ describe('wiki', async () => {
       // Mock git commands as no-ops, allow real execFileSync for terraform-docs
       vi.mocked(execFileSync).mockImplementation((...args: unknown[]) => {
         const [command] = args as [string];
-        if (typeof command === 'string' && basename(command) === 'git') {
+        if (typeof command === 'string' && parse(command).name === 'git') {
           return Buffer.from('');
         }
         return originalExecFileSync(...(args as Parameters<typeof originalExecFileSync>));
@@ -618,7 +618,7 @@ describe('wiki', async () => {
       // Mock git commands as no-ops, allow real execFileSync for terraform-docs
       vi.mocked(execFileSync).mockImplementation((...args: unknown[]) => {
         const [command] = args as [string];
-        if (typeof command === 'string' && basename(command) === 'git') {
+        if (typeof command === 'string' && parse(command).name === 'git') {
           return Buffer.from('');
         }
         return originalExecFileSync(...(args as Parameters<typeof originalExecFileSync>));
@@ -651,7 +651,7 @@ describe('wiki', async () => {
       // Mock git commands as no-ops so checkout succeeds
       vi.mocked(execFileSync).mockImplementation((...args: unknown[]) => {
         const [command] = args as [string];
-        if (typeof command === 'string' && basename(command) === 'git') {
+        if (typeof command === 'string' && parse(command).name === 'git') {
           return Buffer.from('');
         }
         return originalExecFileSync(...(args as Parameters<typeof originalExecFileSync>));
@@ -676,7 +676,7 @@ describe('wiki', async () => {
       // Mock git commands as no-ops so checkout succeeds
       vi.mocked(execFileSync).mockImplementation((...args: unknown[]) => {
         const [command] = args as [string];
-        if (typeof command === 'string' && basename(command) === 'git') {
+        if (typeof command === 'string' && parse(command).name === 'git') {
           return Buffer.from('');
         }
         return originalExecFileSync(...(args as Parameters<typeof originalExecFileSync>));
@@ -738,7 +738,7 @@ describe('wiki', async () => {
       // Mock git commands as no-ops so checkout succeeds
       vi.mocked(execFileSync).mockImplementation((...args: unknown[]) => {
         const [command] = args as [string];
-        if (typeof command === 'string' && basename(command) === 'git') {
+        if (typeof command === 'string' && parse(command).name === 'git') {
           return Buffer.from('');
         }
         return originalExecFileSync(...(args as Parameters<typeof originalExecFileSync>));
@@ -768,7 +768,7 @@ describe('wiki', async () => {
       // Mock git commands as no-ops so checkout succeeds
       vi.mocked(execFileSync).mockImplementation((...args: unknown[]) => {
         const [command] = args as [string];
-        if (typeof command === 'string' && basename(command) === 'git') {
+        if (typeof command === 'string' && parse(command).name === 'git') {
           return Buffer.from('');
         }
         return originalExecFileSync(...(args as Parameters<typeof originalExecFileSync>));

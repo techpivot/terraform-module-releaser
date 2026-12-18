@@ -318,7 +318,9 @@ describe('featureName', () => {
 3. **Minimal mocking** — Only mock what's necessary; let real code run where possible
 4. **Isolated tests** — Each test should be independent; no shared mutable state between tests
 5. **Use factories** — Prefer `createMockTerraformModule()` over manual object construction
-6. **Real-API tests** — Switch to the real client in `beforeAll` and back in `afterAll`. Do not check for a token and do
+6. **Linux and Windows** — CI runs the suite on both. Build file system paths with `node:path`, and write an expected
+   one as `normalize('modules/vpc')`. Module names, tags, and paths from GitHub have `/` on both systems
+7. **Real-API tests** — Switch to the real client in `beforeAll` and back in `afterAll`. Do not check for a token and do
    not skip: `useRealOctokit()` finds one or throws (see [GitHub token](#github-token)):
 
 ```typescript

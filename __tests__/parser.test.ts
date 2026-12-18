@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
 import { config } from '@/mocks/config';
 import { context } from '@/mocks/context';
 import { parseTerraformModules } from '@/parser';
@@ -254,7 +254,7 @@ describe('parseTerraformModules', () => {
 
     it.each(['modules', 'terraform/modules'])('should return only modules below %s, without it', (modulesDirectory) => {
       createModules('vpc', 'environments/prod', `${modulesDirectory}/aws/vpc`, `${modulesDirectory}/kms`);
-      config.set({ modulesDirectory });
+      config.set({ modulesDirectory: normalize(modulesDirectory) });
 
       const result = parseTerraformModules(
         [],
@@ -326,9 +326,9 @@ describe('parseTerraformModules', () => {
 
     it.each([
       { reason: 'does not exist', modulesDirectory: 'modlues' },
-      { reason: 'is a file', modulesDirectory: 'modules/kms/main.tf' },
+      { reason: 'is a file', modulesDirectory: normalize('modules/kms/main.tf') },
       { reason: 'is a symbolic link, so that no changed file is below it', modulesDirectory: 'link' },
-      { reason: 'is a module itself', modulesDirectory: 'modules/kms' },
+      { reason: 'is a module itself', modulesDirectory: normalize('modules/kms') },
       { reason: 'has only ignored modules', modulesDirectory: 'examples' },
     ])('should throw when the modules directory $reason', ({ modulesDirectory }) => {
       createModules('modules/kms', 'examples/basic');
@@ -807,13 +807,12 @@ describe('parseTerraformModules', () => {
 
     it('should handle very long file paths in commits', () => {
       // Create a module with a very deeply nested file path
-      const longDirName = 'a'.repeat(200);
-      const modulePath = join('modules', 'long-path-module', longDirName);
+      const modulePath = `modules/long-path-module/${'a'.repeat(200)}`;
       const moduleDir = join(tmpDir, modulePath);
       mkdirSync(moduleDir, { recursive: true });
       writeFileSync(join(moduleDir, 'nested.tf'), 'resource "null_resource" "nested" {}');
 
-      const longFilePath = join(modulePath, 'nested.tf');
+      const longFilePath = `${modulePath}/nested.tf`;
       const commits: CommitDetails[] = [
         { sha: 'commit1', message: 'feat: update long path file', files: [longFilePath] },
       ];

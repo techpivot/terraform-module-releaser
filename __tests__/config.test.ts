@@ -1,3 +1,4 @@
+import { normalize } from 'node:path';
 import { clearConfigForTesting, config, getConfig } from '@/config';
 import {
   arrayInputs,
@@ -197,8 +198,8 @@ describe('config', () => {
       { reason: 'the repository root with a slash', value: './', expected: '' },
       { reason: 'a directory', value: 'modules', expected: 'modules' },
       { reason: 'a leading "./" and a trailing slash', value: './modules/', expected: 'modules' },
-      { reason: 'a nested directory', value: 'terraform/modules', expected: 'terraform/modules' },
-      { reason: 'repeated slashes', value: 'terraform//modules//', expected: 'terraform/modules' },
+      { reason: 'a nested directory', value: 'terraform/modules', expected: normalize('terraform/modules') },
+      { reason: 'repeated slashes', value: 'terraform//modules//', expected: normalize('terraform/modules') },
       { reason: 'a ".." that stays inside the repository', value: 'live/../modules', expected: 'modules' },
       { reason: 'a name that starts with two dots', value: '..modules', expected: '..modules' },
     ])('should normalize a modules-directory with $reason', ({ value, expected }) => {

@@ -19,6 +19,8 @@ Full guide: `docs/testing.md`. Global setup (`__tests__/_setup.ts`) auto-mocks `
 - Wiki fixtures in `__tests__/fixtures/` use Unicode filename characters (`∕` U+2215, `‒` U+2012) — preserve them
   exactly
 - Action inputs are driven by `INPUT_*` env vars via `setupTestInputs()`; defaults come from `action.yml` at test time
+- The suite also runs on Windows: build file system paths with `node:path` and expect `normalize('modules/vpc')`, but
+  `/` in module names, tags, and paths from GitHub
 - Use dedicated matchers — `toHaveLength(n)` not `.length` comparisons, `toBeInstanceOf(X)` / `.not.toBeInstanceOf(X)`
   not `instanceof` booleans, `toBeNaN()` not `Number.isNaN` checks — they report clearer failures
 - Fold structurally identical tests into one `it.each` table with a descriptive `name`/`reason` field rendered via

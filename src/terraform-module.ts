@@ -1,4 +1,4 @@
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { computeReleaseType, higherPriorityReleaseType } from '@/commit-analyzer';
 import { config } from '@/config';
 import { context } from '@/context';
@@ -57,7 +57,7 @@ export class TerraformModule {
 
     // If relative path starts with '../', the module is outside the modules directory
     // Fall back to using the directory name directly to avoid invalid module names
-    const pathForModuleName = relativePath.startsWith('../') ? directory : relativePath;
+    const pathForModuleName = relativePath.startsWith(`..${sep}`) ? directory : relativePath;
 
     this.name = TerraformModule.getTerraformModuleNameFromRelativePath(pathForModuleName);
   }

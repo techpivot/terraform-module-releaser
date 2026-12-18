@@ -169,7 +169,7 @@ export function installTerraformDocs(terraformDocsVersion: string): void {
       info('Downloading terraform-docs...');
       execFileSync(powershellPath, [
         '-Command',
-        `Invoke-WebRequest -Uri "${downloadUrl}" -OutFile "./terraform-docs.zip"`,
+        `Invoke-WebRequest -UseBasicParsing -Uri "${downloadUrl}" -OutFile "./terraform-docs.zip"`,
       ]);
       info('Unzipping terraform-docs...');
       execFileSync(powershellPath, [
@@ -191,7 +191,7 @@ export function installTerraformDocs(terraformDocsVersion: string): void {
       info(`Copying executable to system dir (${systemDir})...`);
       execFileSync(powershellPath, [
         '-Command',
-        `Move-Item -Path "./terraform-docs/terraform-docs.exe" -Destination "${terraformDocsExePath}"`,
+        `Move-Item -Path "./terraform-docs/terraform-docs.exe" -Destination "${terraformDocsExePath}" -Force`,
       ]);
 
       // terraform-docs version v0.21.0 af31cc6 windows/amd64
@@ -214,11 +214,12 @@ export function installTerraformDocs(terraformDocsVersion: string): void {
       execFileSync('/usr/local/bin/terraform-docs', ['--version'], { stdio: 'inherit' });
     }
   } finally {
+    // Leave the temp directory first, because Windows does not remove the current directory of a running process
+    process.chdir(cwd);
     if (tmpDir !== null) {
       info(`Removing temp dir ${tmpDir}`);
       rmSync(tmpDir, { recursive: true });
     }
-    process.chdir(cwd);
     console.timeEnd('Elapsed time installing terraform-docs');
     endGroup();
   }

@@ -1,3 +1,4 @@
+import { sep } from 'node:path';
 import { context } from '@/context';
 import { info, warning } from '@actions/core';
 
@@ -87,7 +88,8 @@ export async function pathExistsOnBaseRef(relativePath: string): Promise<boolean
   } = context;
 
   try {
-    await octokit.rest.repos.getContent({ owner, repo, path: relativePath, ref: baseRef });
+    // GitHub only knows paths with '/'. On Windows the path has backslashes, which would be a 404
+    await octokit.rest.repos.getContent({ owner, repo, path: relativePath.replaceAll(sep, '/'), ref: baseRef });
 
     return true;
   } catch (error) {

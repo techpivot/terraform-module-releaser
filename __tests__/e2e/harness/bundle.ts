@@ -45,7 +45,7 @@ export function buildBundle(root: string): string {
  * Reads a file of the bundle, refusing anything but a regular file.
  *
  * @param root - Root of the bundle
- * @param path - Path of the file, relative to `root`
+ * @param path - Path of the file, relative to `root`, with `/` separators
  * @returns The file
  * @throws {Error} When there is no such file, or it is a link, a directory, or any other kind of special file
  */
@@ -59,7 +59,7 @@ function readBundleFile(root: string, path: string): BundleFile {
     throw new Error(`${path} in the bundle at ${root} is not a regular file`);
   }
 
-  return { path: path.replaceAll(sep, '/'), content: readFileSync(fullPath) };
+  return { path, content: readFileSync(fullPath) };
 }
 
 /**
@@ -84,7 +84,7 @@ export function readBundle(dir: string): BundleFile[] {
   for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true })) {
     // Directories are walked; links and special files are refused by readBundleFile()
     if (!entry.isDirectory()) {
-      files.push(readBundleFile(root, relative(root, join(entry.parentPath, entry.name))));
+      files.push(readBundleFile(root, relative(root, join(entry.parentPath, entry.name)).replaceAll(sep, '/')));
     }
   }
 

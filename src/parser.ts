@@ -6,7 +6,6 @@ import type { CommitDetails, GitHubRelease, GitHubTag } from '@/types';
 import {
   directoryExists,
   findTerraformModuleDirectories,
-  getRelativeModuleFilePath,
   getRelativeTerraformModulePathFromFilePath,
   shouldExcludeFile,
 } from '@/utils/file';
@@ -129,12 +128,13 @@ export function parseTerraformModules(
         continue;
       }
 
-      // For checking should exclude file, we need the relative path from the module root
+      // The file's path relative to the module, which the exclude patterns apply to. On Windows it has backslashes, which
+      // minimatch treats as separators in paths, but as escapes in patterns.
       // Example:
       //  relativeFilePath         modules/vpc/main.tf
       //  relativeModulePath       modules/vpc
       //  relativeModuleFilePath   main.tf
-      const relativeModuleFilePath = getRelativeModuleFilePath(relativeFilePath, relativeModulePath);
+      const relativeModuleFilePath = relative(relativeModulePath, relativeFilePath);
       const excludeResult = shouldExcludeFile(relativeModuleFilePath, config.moduleChangeExcludePatterns);
       if (excludeResult.shouldExclude) {
         info(
