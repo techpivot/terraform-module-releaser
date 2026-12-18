@@ -130,16 +130,16 @@ inputs:
   modules-directory:
     description: >
       The directory that contains the Terraform modules, relative to the repository root, such as "modules" or
-      "terraform/modules". When set, only directories below it are modules, and its path is left out of their names,
-      tags, releases, and wiki pages: with "modules", the module in modules/aws/vpc is released as aws/vpc/v1.0.0
-      instead of modules/aws/vpc/v1.0.0. When empty (the default), modules can be anywhere in the repository.
+      "terraform/modules". It is left out of module names, tags, releases, and wiki pages. With "modules", the module in
+      modules/aws/vpc is released as aws/vpc/v1.2.0 instead of modules/aws/vpc/v1.2.0. Its existing tags stay, and its
+      versions continue from them. When empty (the default), modules can be anywhere in the repository.
 
-      Modules below the directory keep the releases they already have, and their versions continue. Releases of other
-      directories no longer belong to a module, so delete-legacy-tags deletes them. See "Directory Structure Best
-      Practices" in the README before setting this in a repository that has releases, and before changing it later.
+      Only directories below it are modules, and the run fails when there is none. The releases of other directories no
+      longer belong to a module, so delete-legacy-tags deletes them. If you remove the input later, modules get their
+      long names back, and the short tags are deleted. See "Directory Structure Best Practices" in the README before
+      setting it in a repository that has releases.
 
-      The run fails when there is no module below the directory. Patterns in module-path-ignore stay relative to the
-      repository root.
+      Patterns in module-path-ignore stay relative to the repository root.
     required: false
     default: ""
   module-path-ignore:
@@ -152,7 +152,7 @@ inputs:
       This is a top-level filter: if a module matches any of these patterns, it is completely excluded from all release, versioning, and documentation logic. No releases will ever happen for a module that matches this filter.
 
       The minimatch syntax is used for pattern matching. Patterns are relative to the workspace directory (no leading
-      slash).
+      slash) and use forward slashes on every runner, including Windows.
 
       NOTE: To match both a directory and its contents, use separate patterns (e.g., "dir,dir/**").
     required: false

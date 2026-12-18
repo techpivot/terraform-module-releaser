@@ -69,8 +69,8 @@ A tag's name cannot tell everything:
 - A directory outside `modules-directory` that was released before can have the same path as a module below it, such as
   `vpc` next to `modules/vpc`, and another tool can use the same name. Those tags then count as the module's. The module
   continues above the highest of them, so that no tag name is used twice, but its latest tag can be one of theirs.
-- Only the current value of the input is known. After it has changed or has been removed, or after the directory has
-  moved, tags under the previous names match no module.
+- Only the current value of the input is known. After it is removed or changed, tags under the previous names match no
+  module, so the cleanup deletes them.
 
 The regular expression used is `MODULE_TAG_REGEX`:
 
