@@ -31,6 +31,14 @@ describe('e2e/harness/octokit', () => {
       expect(getRetryDelay(requestError(502), false, 1)).toBeUndefined();
     });
 
+    it('should retry a pull request that GitHub refuses because it still sees the old main branch', () => {
+      const error = requestError(422, 'Validation Failed: The feat-key branch has no history in common with main');
+
+      expect(getRetryDelay(error, false, 1)).toBe(5_000);
+      expect(getRetryDelay(error, false, 3)).toBe(15_000);
+      expect(getRetryDelay(requestError(422, 'Validation Failed'), false, 1)).toBeUndefined();
+    });
+
     it('should not retry other errors, nor forever', () => {
       expect(getRetryDelay(requestError(403, 'Resource not accessible by integration'), false, 1)).toBeUndefined();
       expect(getRetryDelay(requestError(404), true, 1)).toBeUndefined();
