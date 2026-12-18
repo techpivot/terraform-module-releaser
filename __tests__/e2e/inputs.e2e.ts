@@ -1,10 +1,24 @@
 import { scenario } from '@/tests/e2e/harness/sandbox-repo';
 import { renderMainTf } from '@/tests/e2e/harness/terraform';
+import type { ActionInputs } from '@/tests/e2e/harness/workflow';
 import { describe, expect } from 'vitest';
+
+const INPUTS: ActionInputs = {
+  'analyze-pr-title': true,
+  'default-first-tag': 'v0.1.0',
+  'delete-legacy-tags': false,
+  'disable-wiki': true,
+  'module-asset-exclude-patterns': '*.md,examples/**',
+  'module-change-exclude-patterns': '*.txt',
+  'module-path-ignore': 'modules/zoo,**/examples/**',
+  'pre-release': true,
+  'tag-directory-separator': '-',
+  'use-version-prefix': false,
+};
 
 describe('inputs', () => {
   scenario(
-    'changes of the tag format, release level, and file filters reach the tags and releases',
+    'the tag format, release level, file filters, and later the modules directory reach the tags and releases',
     {
       slug: 'inputs',
       files: {
@@ -15,18 +29,7 @@ describe('inputs', () => {
         'modules/vpc-endpoint/main.tf': renderMainTf('endpoint', 'vpc-endpoint'),
         'modules/zoo/main.tf': renderMainTf('zoo', 'zoo'),
       },
-      inputs: {
-        'analyze-pr-title': true,
-        'default-first-tag': 'v0.1.0',
-        'delete-legacy-tags': false,
-        'disable-wiki': true,
-        'module-asset-exclude-patterns': '*.md,examples/**',
-        'module-change-exclude-patterns': '*.txt',
-        'module-path-ignore': 'modules/zoo,**/examples/**',
-        'pre-release': true,
-        'tag-directory-separator': '-',
-        'use-version-prefix': false,
-      },
+      inputs: INPUTS,
       // Releases from before the tag format changed, and a tag that belongs to no module
       tags: ['modules/kms/v1.2.3', 'modules/s3/v1.0.0', 'cli-v9.0.0'],
     },
@@ -95,6 +98,36 @@ describe('inputs', () => {
         'modules-vpc-endpoint-0.1.0': { prerelease: true },
       });
       expect(await repo.listTagFiles('modules-kms-2.0.0')).toEqual(['main.tf']);
+
+      // Later, a pull request sets modules-directory and turns the cleanup on. The tags so far, in both formats, still
+      // belong to their modules: the version of kms goes on, and only the tag of no module is deleted
+      const shortNames = await repo.openPullRequest({
+        branch: 'modules-directory',
+        title: 'feat: rotate the key',
+        changes: {
+          ...repo.renderWorkflowChange({
+            inputs: { ...INPUTS, 'delete-legacy-tags': true, 'modules-directory': 'modules' },
+          }),
+          'modules/kms/main.tf': renderMainTf('main', 'kms-rotated'),
+          'environments/prod/main.tf': renderMainTf('prod', 'not-a-module'),
+        },
+      });
+      await repo.waitForRun(shortNames, 'opened');
+      await repo.merge(shortNames);
+      expect((await repo.waitForRun(shortNames, 'closed'))['changed-modules-map']).toEqual({
+        kms: {
+          path: kmsPath,
+          latestTag: 'modules-kms-2.0.0',
+          releaseTag: 'kms-2.1.0',
+          releaseType: 'minor',
+          action: 'created',
+        },
+      });
+      const releases = ['kms-2.1.0', 'modules-kms-2.0.0', 'modules-vpc-endpoint-0.1.0'];
+      expect(await repo.listReleases()).toEqual(releases);
+      expect(await repo.listTags()).toEqual(
+        [...releases, 'modules/kms/v1.2.3', 'modules/s3/v1.0.0'].toSorted((a, b) => a.localeCompare(b)),
+      );
     },
   );
 });

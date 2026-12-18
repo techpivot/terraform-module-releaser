@@ -147,7 +147,7 @@ export class SandboxRepo extends Repository {
     super(octokit, owner, name);
   }
 
-  /** Where a GitHub-hosted runner checks the repository out; the action's outputs hold full paths. */
+  /** Where a Linux runner of GitHub checks the repository out; the action's outputs hold full paths. */
   get workspace(): string {
     return `/home/runner/work/${this.name}/${this.name}`;
   }
@@ -162,7 +162,7 @@ export class SandboxRepo extends Repository {
    * @throws {Error} When the repository cannot be created or set up
    */
   static async create(
-    { slug, files, inputs, permissions, tags = [], wiki = false }: SandboxRepoOptions,
+    { slug, files, inputs, permissions, runsOn, tags = [], wiki = false }: SandboxRepoOptions,
     onAcquired: (repo: SandboxRepo) => void,
   ): Promise<SandboxRepo> {
     const { org, token, actionRef } = inject('e2e');
@@ -181,7 +181,7 @@ export class SandboxRepo extends Repository {
       }
 
       const sha = await repo.replaceFiles('chore: set up end-to-end test', {
-        [WORKFLOW_PATH]: renderWorkflow(actionRef, { inputs, permissions }),
+        [WORKFLOW_PATH]: renderWorkflow(actionRef, { inputs, permissions, runsOn }),
         ...files,
       });
       for (const tag of tags) {
@@ -284,6 +284,17 @@ export class SandboxRepo extends Repository {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+
+  /**
+   * Renders the change that gives the workflow other options, for a pull request that changes the action's inputs. The
+   * runs of that pull request use them already, the way GitHub runs `pull_request` workflows.
+   *
+   * @param options - Inputs of the action step, and access of the token
+   * @returns The workflow, by path
+   */
+  renderWorkflowChange(options: WorkflowOptions): FileChanges {
+    return { [WORKFLOW_PATH]: renderWorkflow(inject('e2e').actionRef, options) };
   }
 
   /**

@@ -20,6 +20,9 @@ const MAX_DELAY_MS = 5 * 60_000;
  * to wait, or leaves it at "at least one minute". Server errors are only retried for reads: a write may have gone
  * through before the error.
  *
+ * Scenarios replace the main branch of a new repository. GitHub can still see the old one for some seconds, and then
+ * refuses a pull request because its branch "has no history in common with main".
+ *
  * @param error - What the request threw
  * @param isRead - Whether the request only reads
  * @param attempt - How many times the request has been sent
@@ -37,6 +40,10 @@ export function getRetryDelay(error: unknown, isRead: boolean, attempt: number):
   ) {
     const delay = retryAfter > 0 ? retryAfter * 1_000 : 60_000 * 2 ** (attempt - 1);
     return delay <= MAX_DELAY_MS ? delay : undefined;
+  }
+
+  if (error.status === 422 && error.message.includes('has no history in common with')) {
+    return 5_000 * attempt;
   }
 
   return isRead && error.status >= 500 ? 2_000 * attempt : undefined;

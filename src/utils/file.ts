@@ -1,5 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { TERRAFORM_DOCS_CONFIG_FILENAME } from '@/utils/constants';
 import { info } from '@actions/core';
 import { minimatch } from 'minimatch';
@@ -59,7 +59,46 @@ export function findModuleTerraformDocsConfig(moduleDirectory: string, workspace
  * @returns {boolean} True if the directory contains at least one .tf file, otherwise false.
  */
 export function isTerraformDirectory(dirPath: string): boolean {
-  return existsSync(dirPath) && readdirSync(dirPath).some((file) => extname(file) === '.tf');
+  // The path can be a file: a pull request may replace a directory with a file of the same name
+  return (
+    existsSync(dirPath) &&
+    statSync(dirPath).isDirectory() &&
+    readdirSync(dirPath).some((file) => extname(file) === '.tf')
+  );
+}
+
+/**
+ * Checks if a directory exists below a root directory under exactly this path.
+ *
+ * Git knows a directory by one path. Another one can lead to the same files, through a symbolic link or, on macOS and
+ * Windows, with a different case. No file that Git lists as changed is below that path.
+ *
+ * @param {string} rootDir - The directory that the path is relative to.
+ * @param {string} relativePath - The normalized path of the directory to look for.
+ * @returns {boolean} True if each part of the path is a directory with exactly that name, otherwise false.
+ */
+export function directoryExists(rootDir: string, relativePath: string): boolean {
+  let parentDir = rootDir;
+
+  return relativePath.split(sep).every((name) => {
+    const entries = readdirSync(parentDir, { withFileTypes: true });
+    parentDir = join(parentDir, name);
+
+    return entries.some((entry) => entry.name === name && entry.isDirectory());
+  });
+}
+
+/**
+ * Checks if a path is below a directory, at any depth. A directory is not below itself.
+ *
+ * @param {string} path - The absolute path to check.
+ * @param {string} directory - The absolute path of the directory.
+ * @returns {boolean} True if the path is below the directory, otherwise false.
+ */
+function isBelowDirectory(path: string, directory: string): boolean {
+  const relativePath = relative(directory, path);
+
+  return relativePath !== '' && relativePath.split(sep)[0] !== '..' && !isAbsolute(relativePath);
 }
 
 /**
@@ -118,11 +157,18 @@ export function shouldIgnoreModulePath(
  * and identifies directories that contain Terraform configurations. It skips '.terraform' directories
  * and any paths that match the provided ignore patterns.
  *
- * @param workspaceDir - The root directory to start searching from
+ * @param workspaceDir - The workspace root directory, which the ignore patterns are relative to
  * @param modulePathIgnore - Optional array of patterns for module paths to ignore
+ * @param modulesDirectory - Optional directory to start searching from, relative to the workspace root. The directory the
+ *   search starts from is never a module itself
  * @returns An array of absolute paths to Terraform module directories
+ * @throws {Error} When the directory to start searching from does not exist
  */
-export function findTerraformModuleDirectories(workspaceDir: string, modulePathIgnore: string[] = []): string[] {
+export function findTerraformModuleDirectories(
+  workspaceDir: string,
+  modulePathIgnore: string[] = [],
+  modulesDirectory = '',
+): string[] {
   const modulePaths: string[] = [];
 
   const searchDirectory = (dir: string): void => {
@@ -162,7 +208,7 @@ export function findTerraformModuleDirectories(workspaceDir: string, modulePathI
     }
   };
 
-  searchDirectory(workspaceDir);
+  searchDirectory(join(workspaceDir, modulesDirectory));
 
   return modulePaths;
 }
@@ -175,16 +221,23 @@ export function findTerraformModuleDirectories(workspaceDir: string, modulePathI
  *
  * @param {string} filePath - The absolute or relative path of the file to analyze.
  * @param {string} workspaceDir - The workspace root directory used as the base for relative paths.
+ * @param {string} modulesDirectory - Optional directory that contains the modules, relative to the workspace root. A
+ *                                    file outside it belongs to no module.
  * @returns {string | null} Relative path to the associated Terraform module directory from
  *                          workspaceDir, or null if no directory is found.
  */
-export function getRelativeTerraformModulePathFromFilePath(filePath: string, workspaceDir: string): string | null {
+export function getRelativeTerraformModulePathFromFilePath(
+  filePath: string,
+  workspaceDir: string,
+  modulesDirectory = '',
+): string | null {
   const rootDir = resolve(workspaceDir);
+  const modulesDir = resolve(workspaceDir, modulesDirectory);
   const absoluteFilePath = isAbsolute(filePath) ? filePath : resolve(workspaceDir, filePath);
   let directory = dirname(absoluteFilePath);
 
-  // Traverse upward until the current working directory (rootDir) is reached
-  while (directory !== rootDir && directory !== resolve(directory, '..')) {
+  // Traverse upward until the modules directory is reached, which is the workspace root by default
+  while (isBelowDirectory(directory, modulesDir)) {
     if (isTerraformDirectory(directory)) {
       return relative(rootDir, directory);
     }

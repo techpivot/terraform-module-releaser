@@ -223,6 +223,62 @@ can still write to the wiki through the workflow token. See [SECURITY.md](./SECU
       └── label
   ```
 
+- If the repository holds more than modules, such as documentation or live configurations, keep the modules together in
+  one directory and set `modules-directory` to it:
+
+  ```shell
+  ├── docs
+  ├── environments
+  │   └── prod
+  └── modules
+      ├── aws
+      │   └── vpc
+      └── null
+          └── label
+  ```
+
+By default, that directory is part of every module's name, and so of its tags, releases, and wiki page. Set
+`modules-directory: modules` to leave it out. For a module in `modules/aws/vpc` whose latest release is
+`modules/aws/vpc/v1.1.0`:
+
+|                              | Module name       | Next release             | Existing tags                                         |
+| ---------------------------- | ----------------- | ------------------------ | ----------------------------------------------------- |
+| Not set (default)            | `modules/aws/vpc` | `modules/aws/vpc/v1.2.0` |                                                       |
+| `modules-directory: modules` | `aws/vpc`         | `aws/vpc/v1.2.0`         | Stay, and versions continue from them                 |
+| Removed again later          | `modules/aws/vpc` | `modules/aws/vpc/v1.2.0` | The short ones, such as `aws/vpc/v1.2.0`, are deleted |
+
+Setting the input releases nothing by itself. Each module gets its first short tag the next time it changes, and every
+`ref` to one of its older tags keeps working.
+
+**Key details**
+
+- Only directories below it are modules. `environments/prod` is not one, even though it contains `.tf` files.
+- The path is relative to the repository root and spelled exactly as it is there. It can be nested, such as
+  `terraform/modules`. The run fails when there is no module below it, so that a typo cannot make every module look
+  deleted.
+- Only one directory can be set. Do not run the action twice to cover two directories: each run would delete the other
+  one's tags and releases, because they belong to none of its own modules.
+- `module-path-ignore` patterns are still relative to the repository root, such as `modules/aws/vpc/examples/**`.
+- Module names in the [outputs](#outputs) get shorter too. The paths in the outputs stay the same.
+
+> **Warning**: With `delete-legacy-tags` enabled (the default), the next merge deletes every tag and release that
+> belongs to no module. When you set the input, those are the releases of directories outside it. When you remove or
+> change it later, they are the tags under names the modules no longer have. The release plan lists them before you
+> merge.
+
+**Before you set it in a repository that already has releases**
+
+- Set it in every workflow that runs the action, with a version of the action that has it. A run without it, such as one
+  on another branch, takes the short tags for leftovers and deletes them. Until every branch has it, set
+  `delete-legacy-tags: false` on all of them.
+- Check that no short name is in use already. Tags of a top-level `vpc` next to `modules/vpc`, or of another tool, such
+  as `vpc-2.0.0`, count as the module's, so its next version is higher than theirs. To remove the releases of such a
+  directory first, merge a pull request that adds it to `module-path-ignore`, and set `modules-directory` in the next
+  one.
+- To move modules into the directory at the same time, do it in the same pull request and keep their path below it:
+  `aws/vpc` moving to `modules/aws/vpc` keeps its name and tags. A module whose path changes, such as `infra/vpc` moving
+  to `modules/vpc`, starts over.
+
 ## Input Parameters
 
 Every input has a default, so none are required.
@@ -243,6 +299,7 @@ Every input has a default, so none are required.
 | `wiki-usage-template`            | Multi-line template that replaces the "Usage" section of each module's wiki page. Supports variables such as `{{module_name}}` and `{{latest_tag}}`.<br><sub>[Details](#configuring-the-wiki-usage-template)</sub>                                                                                                                                                                                          | [See below](#configuring-the-wiki-usage-template) |
 | `github_token`                   | Token for GitHub API and Git operations. The workflow token is injected automatically; override it only if you need a different identity.                                                                                                                                                                                                                                                                   | `${{ github.token }}`                             |
 | `disable-branding`               | Omit the link to this action's repository at the bottom of pull request comments. Leaving it enabled supports the project.                                                                                                                                                                                                                                                                                  | `false`                                           |
+| `modules-directory`              | Directory that contains the modules, relative to the repository root, such as `modules` or `terraform/modules`. It is left out of module names, tags, and releases: with `modules`, the module in `modules/aws/vpc` is released as `aws/vpc/v1.2.0`, not `modules/aws/vpc/v1.2.0`. Existing tags stay.<br><sub>[Details](#directory-structure-best-practices)</sub>                                         | `` (empty string)                                 |
 | `module-path-ignore`             | Comma-separated glob patterns, relative to the repository root, of module paths to ignore entirely. Matching modules are never versioned, released, or documented.<br><sub>[Details](#understanding-the-filtering-options)</sub>                                                                                                                                                                            | `` (empty string)                                 |
 | `module-change-exclude-patterns` | Comma-separated glob patterns, relative to each module directory, of files whose changes do not trigger a release.<br><sub>[Details](#understanding-the-filtering-options)</sub>                                                                                                                                                                                                                            | `.gitignore,*.md,*.tftest.hcl,tests/**`           |
 | `module-asset-exclude-patterns`  | Comma-separated glob patterns, relative to each module directory, of files left out of the module's release (the contents of its tag). Does not affect versioning.<br><sub>[Details](#understanding-the-filtering-options)</sub>                                                                                                                                                                            | `.gitignore,*.md,*.tftest.hcl,tests/**`           |
@@ -344,6 +401,8 @@ input **replaces** its default list, so repeat any default patterns you still wa
 
 - **Lists are split on commas.** Spaces around each pattern are trimmed. Brace patterns such as `*.{md,txt}` cannot be
   used; write `*.md,*.txt`.
+- **Use forward slashes on every runner.** In a pattern, `\` escapes the next character, so `tests\**` never matches,
+  not even on Windows.
 - **Patterns are case-sensitive.** `*.md` does not match `README.MD`.
 - **Wildcards skip dotfiles.** `*.hcl` does not match `.terraform.lock.hcl`, and `tests/**` does not match
   `tests/.gitkeep`. Name a dotfile explicitly, as the default `.gitignore` pattern does.
@@ -365,6 +424,9 @@ modules you publish:
 - Documentation-focused modules (`**/docs/**`)
 - Any other directory with Terraform files that should not be versioned, such as root modules kept in the same
   repository
+
+If all your modules are below one directory, [`modules-directory`](#directory-structure-best-practices) excludes
+everything else without a pattern.
 
 **Key details**
 
@@ -508,7 +570,7 @@ Available variables:
 | `{{ref}}`                       | Tag name or commit SHA, depending on `module-ref-mode`.                                   | `aws/s3-bucket/v1.2.3` or `abc123def456`                            |
 | `{{ref_comment}}`               | Version comment in `sha` mode; empty in `tag` mode.                                       | ` # v1.2.3`                                                         |
 | `{{module_source}}`             | Git source URL with the `git::` prefix, in HTTPS or SSH form per `use-ssh-source-format`. | `git::ssh://git@github.com/techpivot/terraform-module-releaser.git` |
-| `{{module_name_terraform}}`     | Module name with non-alphanumeric characters replaced by underscores, lowercased.         | `aws_s3_bucket`                                                     |
+| `{{module_name_terraform}}`     | Module name with non-alphanumeric characters replaced by underscores, lowercased.         | `aws_s3_bucket`, or `_3_tier_app` for `3-tier-app`                  |
 
 ### Hiding the No-Changes Release Plan Comment
 
@@ -559,6 +621,7 @@ jobs:
           delete-legacy-tags: true
           disable-wiki: false
           wiki-sidebar-changelog-max: 10
+          # modules-directory: modules # Only if all modules are below one directory
           module-path-ignore: path/to/ignore1,path/to/ignore2
           module-change-exclude-patterns: .gitignore,*.md,docs/**,examples/**,*.tftest.hcl,tests/**
           module-asset-exclude-patterns: .gitignore,*.md,*.tftest.hcl,tests/**

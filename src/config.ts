@@ -1,3 +1,4 @@
+import { normalize, win32 } from 'node:path';
 import type { Config } from '@/types';
 import {
   SEMVER_MODE,
@@ -8,6 +9,7 @@ import {
   VERSION_TAG_REGEX,
 } from '@/utils/constants';
 import { createConfigFromInputs } from '@/utils/metadata';
+import { removeTrailingCharacters } from '@/utils/string';
 import { endGroup, info, startGroup } from '@actions/core';
 
 // Keep configInstance private to this module
@@ -35,6 +37,28 @@ export function clearConfigForTesting(): void {
 }
 
 /**
+ * Normalizes the `modules-directory` input: './modules/' becomes 'modules', and '.', the repository root, becomes ''.
+ *
+ * Whether the directory exists and contains modules is checked by the parser, because the workspace is part of the
+ * context, which is initialized after the config.
+ *
+ * @param {string} input - The directory as given in the workflow.
+ * @returns {string} The directory relative to the repository root, or an empty string when modules can be anywhere.
+ * @throws {TypeError} When the path is absolute or leads out of the repository.
+ */
+function normalizeModulesDirectory(input: string): string {
+  const directory = removeTrailingCharacters(normalize(input), ['/', '\\']);
+  // The rules for Windows also recognize an absolute path on Linux, so the input is checked the same way on every runner
+  if (win32.isAbsolute(input) || directory.split(/[/\\]/).includes('..')) {
+    throw new TypeError(
+      `Invalid modules-directory '${input}'. Must be a path relative to the repository root, such as 'modules'`,
+    );
+  }
+
+  return directory === '.' ? '' : directory;
+}
+
+/**
  * Lazy-initialized configuration object. This is kept separate from the exported
  * config to allow testing utilities to be imported without triggering initialization.
  */
@@ -56,6 +80,9 @@ function initializeConfig(): Config {
     if (configInstance.moduleAssetExcludePatterns.includes('*.tf')) {
       throw new TypeError('Asset exclude patterns cannot contain "*.tf" as these files are required');
     }
+
+    // Normalize the modules directory and validate that it is inside the repository
+    configInstance.modulesDirectory = normalizeModulesDirectory(configInstance.modulesDirectory);
 
     // Validate WikiSidebar Changelog Max is greater than zero. (createConfigFromInputs rejects
     // non-numeric number inputs, so NaN cannot reach this comparison.)
@@ -121,6 +148,7 @@ function initializeConfig(): Config {
     info(`Delete Legacy Tags: ${configInstance.deleteLegacyTags}`);
     info(`Disable Wiki: ${configInstance.disableWiki}`);
     info(`Wiki Sidebar Changelog Max: ${configInstance.wikiSidebarChangelogMax}`);
+    info(`Modules Directory: ${configInstance.modulesDirectory}`);
     info(`Module Paths to Ignore: ${configInstance.modulePathIgnore.join(', ')}`);
     info(`Module Change Exclude Patterns: ${configInstance.moduleChangeExcludePatterns.join(', ')}`);
     info(`Module Asset Exclude Patterns: ${configInstance.moduleAssetExcludePatterns.join(', ')}`);

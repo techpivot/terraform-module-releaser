@@ -165,22 +165,20 @@ export function installTerraformDocs(terraformDocsVersion: string): void {
 
     if (goPlatform === 'windows') {
       const powershellPath = which.sync('powershell');
+      const runPowershell = (command: string) => execFileSync(powershellPath, ['-Command', command]);
 
       info('Downloading terraform-docs...');
-      execFileSync(powershellPath, [
-        '-Command',
-        `Invoke-WebRequest -Uri "${downloadUrl}" -OutFile "./terraform-docs.zip"`,
-      ]);
+      runPowershell(`Invoke-WebRequest -UseBasicParsing -Uri "${downloadUrl}" -OutFile "./terraform-docs.zip"`);
       info('Unzipping terraform-docs...');
-      execFileSync(powershellPath, [
-        '-Command',
-        `Expand-Archive -Path "./terraform-docs.zip" -DestinationPath "./terraform-docs" -Force`,
-      ]);
+      // Not with Expand-Archive: if PowerShell 7 started this process, as in a workflow step, Windows PowerShell takes that
+      // command from PowerShell 7, and it fails
+      runPowershell(
+        `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory("./terraform-docs.zip", "./terraform-docs")`,
+      );
       info('Getting Windows system dir...');
-      const systemDir = execFileSync(powershellPath, [
-        '-Command',
+      const systemDir = runPowershell(
         `Write-Output ([System.IO.Path]::GetFullPath([System.Environment]::GetFolderPath('System')))`,
-      ])
+      )
         .toString()
         .trim();
 
@@ -189,10 +187,9 @@ export function installTerraformDocs(terraformDocsVersion: string): void {
       const terraformDocsExePath = win32.join(systemDir, 'terraform-docs.exe');
 
       info(`Copying executable to system dir (${systemDir})...`);
-      execFileSync(powershellPath, [
-        '-Command',
-        `Move-Item -Path "./terraform-docs/terraform-docs.exe" -Destination "${terraformDocsExePath}"`,
-      ]);
+      runPowershell(
+        `Move-Item -Path "./terraform-docs/terraform-docs.exe" -Destination "${terraformDocsExePath}" -Force`,
+      );
 
       // terraform-docs version v0.21.0 af31cc6 windows/amd64
       execFileSync(terraformDocsExePath, ['--version'], { stdio: 'inherit' });
@@ -214,11 +211,12 @@ export function installTerraformDocs(terraformDocsVersion: string): void {
       execFileSync('/usr/local/bin/terraform-docs', ['--version'], { stdio: 'inherit' });
     }
   } finally {
+    // Leave the temp directory first, because Windows does not remove the current directory of a running process
+    process.chdir(cwd);
     if (tmpDir !== null) {
       info(`Removing temp dir ${tmpDir}`);
       rmSync(tmpDir, { recursive: true });
     }
-    process.chdir(cwd);
     console.timeEnd('Elapsed time installing terraform-docs');
     endGroup();
   }

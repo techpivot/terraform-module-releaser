@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
 import { config } from '@/mocks/config';
 import { context } from '@/mocks/context';
 import { parseTerraformModules } from '@/parser';
@@ -240,6 +240,107 @@ describe('parseTerraformModules', () => {
         'terraform/aws/storage/s3',
         'terraform/gcp/compute/gce',
       ]);
+    });
+  });
+
+  describe('with a modules directory', () => {
+    /** Creates a module in each of these directories of the workspace. */
+    const createModules = (...directories: string[]) => {
+      for (const directory of directories) {
+        mkdirSync(join(tmpDir, directory), { recursive: true });
+        writeFileSync(join(tmpDir, directory, 'main.tf'), '');
+      }
+    };
+
+    it.each(['modules', 'terraform/modules'])('should return only modules below %s, without it', (modulesDirectory) => {
+      createModules('vpc', 'environments/prod', `${modulesDirectory}/aws/vpc`, `${modulesDirectory}/kms`);
+      config.set({ modulesDirectory: normalize(modulesDirectory) });
+
+      const result = parseTerraformModules(
+        [],
+        createMockTags(['kms/v2.0.0', `${modulesDirectory}/kms/v1.0.0`, 'vpc/v3.0.0']),
+      );
+
+      expect(result.map(({ name, directory }) => ({ name, directory }))).toEqual([
+        { name: 'aws/vpc', directory: join(tmpDir, modulesDirectory, 'aws/vpc') },
+        { name: 'kms', directory: join(tmpDir, modulesDirectory, 'kms') },
+      ]);
+      expect(result[0].tags).toEqual([]);
+      expect(result[1].tags.map((tag) => tag.name)).toEqual(['kms/v2.0.0', `${modulesDirectory}/kms/v1.0.0`]);
+      expect(info).toHaveBeenCalledWith(`Searching for Terraform modules in ${join(tmpDir, modulesDirectory)}`);
+    });
+
+    it('should not give a module the releases of another one whose name looks like its full path', () => {
+      createModules('aws/aws-vpc', 'aws/vpc');
+      config.set({ modulesDirectory: 'aws' });
+      const releases = ['aws-vpc/v2.1.0', 'aws/aws-vpc/v2.0.0', 'aws/vpc/v1.0.0', 'vpc/v1.1.0'].map((tagName, id) => ({
+        id,
+        title: tagName,
+        tagName,
+        body: '',
+      }));
+
+      const result = parseTerraformModules([], createMockTags(releases.map(({ tagName }) => tagName)), releases);
+
+      const vpcModule = result.find((module) => module.name === 'vpc');
+      expect(vpcModule?.tags.map((tag) => tag.name)).toEqual(['vpc/v1.1.0', 'aws/vpc/v1.0.0']);
+      expect(vpcModule?.releases.map((release) => release.tagName)).toEqual(['vpc/v1.1.0', 'aws/vpc/v1.0.0']);
+    });
+
+    it('should count only changes below the modules directory, even if another directory has the same name', () => {
+      createModules('aws/vpc', 'modules', 'modules/aws/vpc');
+      config.set({ modulesDirectory: 'modules', moduleChangeExcludePatterns: ['*.md', 'tests/**'] });
+      const outside: CommitDetails = {
+        sha: 'outside',
+        message: 'feat: change other files',
+        files: ['README.md', 'aws/vpc/main.tf', 'modules/main.tf', 'modules/docs/guide.md'],
+      };
+      const excluded: CommitDetails = {
+        sha: 'excluded',
+        message: 'docs: describe the module',
+        files: ['modules/aws/vpc/README.md', 'modules/aws/vpc/tests/unit/main.tftest.hcl'],
+      };
+      const inside: CommitDetails = {
+        sha: 'inside',
+        message: 'feat: change the module',
+        files: ['aws/vpc/main.tf', 'modules/aws/vpc/templates/user-data.sh'],
+      };
+
+      const result = parseTerraformModules([outside, excluded, inside]);
+
+      expect(result.map((module) => module.name)).toEqual(['aws/vpc']);
+      expect(result[0].commits).toEqual([inside]);
+    });
+
+    it('should still match ignore patterns from the workspace root', () => {
+      createModules('modules/aws/vpc', 'modules/aws/vpc/examples/basic', 'modules/kms');
+      config.set({ modulesDirectory: 'modules', modulePathIgnore: ['modules/aws/vpc/examples/**', 'kms'] });
+
+      const result = parseTerraformModules([
+        { sha: 'example', message: 'feat: change the example', files: ['modules/aws/vpc/examples/basic/main.tf'] },
+      ]);
+
+      expect(result.map((module) => module.name)).toEqual(['aws/vpc', 'kms']);
+      expect(result[0].commits).toEqual([]);
+    });
+
+    it.each([
+      { reason: 'does not exist', modulesDirectory: 'modlues' },
+      { reason: 'is a file', modulesDirectory: normalize('modules/kms/main.tf') },
+      { reason: 'is a symbolic link, so that no changed file is below it', modulesDirectory: 'link' },
+      { reason: 'is a module itself', modulesDirectory: normalize('modules/kms') },
+      { reason: 'has only ignored modules', modulesDirectory: 'examples' },
+    ])('should throw when the modules directory $reason', ({ modulesDirectory }) => {
+      createModules('modules/kms', 'examples/basic');
+      symlinkSync(join(tmpDir, 'modules'), join(tmpDir, 'link'));
+      config.set({ modulesDirectory, modulePathIgnore: ['examples/**'] });
+
+      expect(() => parseTerraformModules([], createMockTags(['modules/kms/v1.0.0']))).toThrow(
+        new Error(
+          `No Terraform modules found below '${modulesDirectory}'. Check the modules-directory and module-path-ignore inputs.`,
+        ),
+      );
+      expect(endGroup).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -706,13 +807,12 @@ describe('parseTerraformModules', () => {
 
     it('should handle very long file paths in commits', () => {
       // Create a module with a very deeply nested file path
-      const longDirName = 'a'.repeat(200);
-      const modulePath = join('modules', 'long-path-module', longDirName);
+      const modulePath = `modules/long-path-module/${'a'.repeat(200)}`;
       const moduleDir = join(tmpDir, modulePath);
       mkdirSync(moduleDir, { recursive: true });
       writeFileSync(join(moduleDir, 'nested.tf'), 'resource "null_resource" "nested" {}');
 
-      const longFilePath = join(modulePath, 'nested.tf');
+      const longFilePath = `${modulePath}/nested.tf`;
       const commits: CommitDetails[] = [
         { sha: 'commit1', message: 'feat: update long path file', files: [longFilePath] },
       ];

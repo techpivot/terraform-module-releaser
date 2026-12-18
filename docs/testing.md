@@ -92,8 +92,9 @@ fakes: that a core flow works against the real ones.
 | `release-plan.e2e.ts`   | One plan comment across pushes; nothing released without a merge; the error of a read-only token |
 | `self-healing.e2e.ts`   | A re-run restores a deleted release, and a re-run of an old pull request deletes nothing         |
 | `module-removal.e2e.ts` | Tags and releases of a removed module are announced, then deleted                                |
-| `inputs.e2e.ts`         | Inputs arrive from the workflow and reach the tags, releases, and outputs                        |
+| `inputs.e2e.ts`         | Inputs reach the tags, releases, and outputs; `modules-directory`, set later, keeps old tags     |
 | `wiki.e2e.ts`           | terraform-docs runs, and the wiki gets its pages; the error when the wiki is not initialized     |
+| `windows.e2e.ts`        | A Windows runner can release a module and publish its wiki page                                  |
 
 So a change needs an end-to-end test only when it adds or changes a core flow, or depends on how GitHub, Git, or
 terraform-docs behaves. A new input, keyword, format, or message does not: its unit test is enough. Do not repeat a unit
@@ -110,6 +111,10 @@ scenario longer, and the suite takes at least as long as its longest scenario. S
 - Start a new scenario when a check needs another starting state or other action inputs, or when the scenario it would
   join is already among the longest
 - A scenario never relies on another one: they run at the same time, in any order
+- Scenarios run on Linux. `windows.e2e.ts` is the exception, and its one scenario is meant to stay the only one: it
+  shows that the action works on a Windows runner at all, where it uses other builds of Git and terraform-docs,
+  PowerShell, and paths with backslashes. Windows runners are slower, so test everything else on Linux, and what depends
+  on Windows paths in the unit tests, which run on both
 - Group related scenarios in one file, named after the behavior they cover; they still run in parallel
 - Set `wiki: true` only to check what ends up in the wiki. GitHub has no API to initialize a wiki, so these scenarios
   lease one of five permanent repositories (`wiki-1` to `wiki-5`), which all runs share
@@ -318,7 +323,9 @@ describe('featureName', () => {
 3. **Minimal mocking** — Only mock what's necessary; let real code run where possible
 4. **Isolated tests** — Each test should be independent; no shared mutable state between tests
 5. **Use factories** — Prefer `createMockTerraformModule()` over manual object construction
-6. **Real-API tests** — Switch to the real client in `beforeAll` and back in `afterAll`. Do not check for a token and do
+6. **Linux and Windows** — CI runs the suite on both. Build file system paths with `node:path`, and write an expected
+   one as `normalize('modules/vpc')`. Module names, tags, and paths from GitHub have `/` on both systems
+7. **Real-API tests** — Switch to the real client in `beforeAll` and back in `afterAll`. Do not check for a token and do
    not skip: `useRealOctokit()` finds one or throws (see [GitHub token](#github-token)):
 
 ```typescript

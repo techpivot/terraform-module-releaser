@@ -9,6 +9,7 @@ interface WorkflowStep {
   uses?: string;
   with?: Record<string, string>;
   if?: string;
+  shell?: string;
   env?: Record<string, string>;
   run?: string;
 }
@@ -17,7 +18,7 @@ interface Workflow {
   'run-name': string;
   on: unknown;
   permissions: unknown;
-  jobs: { release: { steps: WorkflowStep[] } };
+  jobs: { release: { 'runs-on': string; steps: WorkflowStep[] } };
 }
 
 const ACTION_REF = `sandbox/action@${'0'.repeat(40)}`;
@@ -44,6 +45,11 @@ describe('e2e/harness/workflow', () => {
       expect(loadWorkflow({ permissions: 'read' }).permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
     });
 
+    it('should run on Linux unless a scenario asks for Windows', () => {
+      expect(loadWorkflow().jobs.release['runs-on']).toBe('ubuntu-latest');
+      expect(loadWorkflow({ runsOn: 'windows-latest' }).jobs.release['runs-on']).toBe('windows-latest');
+    });
+
     it('should pin actions/checkout to a commit, which the sandbox organization requires', () => {
       expect(loadWorkflow().jobs.release.steps[0]?.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
     });
@@ -63,6 +69,8 @@ describe('e2e/harness/workflow', () => {
     it('should print the outputs of the action step the way parseOutputs() reads them', () => {
       const step = loadWorkflow().jobs.release.steps.at(-1);
       expect(step?.if).toBe('always()');
+      // The script is for bash, which is not the default on Windows
+      expect(step?.shell).toBe('bash');
       // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression, not a JavaScript template
       expect(step?.env).toEqual({ OUTPUTS: '${{ toJSON(steps.releaser.outputs) }}' });
 

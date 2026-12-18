@@ -102,7 +102,8 @@ export interface Config {
    * - {{latest_tag}}: The latest git tag for the module
    * - {{latest_tag_version_number}}: The version number from the latest tag
    * - {{module_source}}: The source URL for the module
-   * - {{module_name_terraform}}: The module name formatted for Terraform usage (alphanumeric and underscores only)
+   * - {{module_name_terraform}}: The module name formatted for Terraform usage (alphanumeric and underscores only, and
+   *   never starting with a digit)
    */
   wikiUsageTemplate: string;
 
@@ -120,6 +121,13 @@ export interface Config {
    * This token is required to make secure API requests to GitHub during the action.
    */
   githubToken: string;
+
+  /**
+   * The directory that contains the Terraform modules, relative to the workspace directory (e.g., `terraform/modules`),
+   * or an empty string when modules can be anywhere. Only directories below it are modules, and its path is left out of
+   * their names. Always normalized: no leading `./` and no trailing slash.
+   */
+  modulesDirectory: string;
 
   /**
    * A list of module paths to completely ignore when processing. Any module whose path matches

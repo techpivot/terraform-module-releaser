@@ -119,7 +119,7 @@ Test. Test, Sonar, E2E, Lint, and CodeQL run again on `main` after the merge:
 | Workflow       | File             | Purpose                                                                                                             |
 | -------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------- |
 | **Dist Check** | `dist-check.yml` | Builds the action (`npm run package`). `dist/` must match the build on release PRs and stay unchanged on all others |
-| **Test**       | `test.yml`       | Unit: Vitest suite (`npm run test`); Coverage: uploads coverage to GitHub Code Quality                              |
+| **Test**       | `test.yml`       | Unit: Vitest suite (`npm run test`) on Linux and Windows; Coverage: uploads coverage to GitHub Code Quality         |
 | **Sonar**      | `sonar.yml`      | SonarQube Cloud analysis of the tested commit, with the coverage report from Test                                   |
 | **E2E**        | `e2e.yml`        | Runs the built action in throwaway sandbox repositories (`npm run test:e2e`)                                        |
 | **Lint**       | `lint.yml`       | `npm run format:check` + `npm run lint`, then a CI-only gitleaks secret scan                                        |

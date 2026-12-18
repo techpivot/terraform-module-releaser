@@ -2,7 +2,8 @@ import { execFile, execFileSync } from 'node:child_process';
 import type { PromiseWithChild } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, unlinkSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { context } from '@/mocks/context';
 import { generateTerraformDocs, installTerraformDocs } from '@/terraform-docs';
@@ -96,7 +97,7 @@ describe('terraform-docs', async () => {
     beforeEach(() => {
       mockExecFileSync.mockReturnValue('mocked output');
       mockWhichSync.mockImplementation((command) => commands[command as keyof typeof commands]);
-      mockFsMkdtempSync.mockReturnValue('/tmp');
+      mockFsMkdtempSync.mockReturnValue(tmpdir());
       mockFsRmSync.mockReturnValue(undefined);
     });
 
@@ -144,7 +145,7 @@ describe('terraform-docs', async () => {
 
     beforeEach(() => {
       mockWhichSync.mockImplementation((command) => commands[command as keyof typeof commands]);
-      mockFsMkdtempSync.mockReturnValue('/tmp');
+      mockFsMkdtempSync.mockReturnValue(tmpdir());
       mockFsRmSync.mockReturnValue(undefined);
       mockExecFileSync.mockImplementation((cmd: string, args?: readonly string[]) => {
         // Check for 'GetFolderPath('System')' in args and return systemDir if found
@@ -168,11 +169,14 @@ describe('terraform-docs', async () => {
         const expectedCalls = [
           [
             commands.powershell,
-            ['-Command', `Invoke-WebRequest -Uri "${downloadUrl}" -OutFile "./terraform-docs.zip"`],
+            ['-Command', `Invoke-WebRequest -UseBasicParsing -Uri "${downloadUrl}" -OutFile "./terraform-docs.zip"`],
           ],
           [
             commands.powershell,
-            ['-Command', 'Expand-Archive -Path "./terraform-docs.zip" -DestinationPath "./terraform-docs" -Force'],
+            [
+              '-Command',
+              'Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory("./terraform-docs.zip", "./terraform-docs")',
+            ],
           ],
           [
             commands.powershell,
@@ -182,7 +186,7 @@ describe('terraform-docs', async () => {
             commands.powershell,
             [
               '-Command',
-              `Move-Item -Path "./terraform-docs/terraform-docs.exe" -Destination "${systemDir}\\terraform-docs.exe"`,
+              `Move-Item -Path "./terraform-docs/terraform-docs.exe" -Destination "${systemDir}\\terraform-docs.exe" -Force`,
             ],
           ],
           [`${systemDir}\\terraform-docs.exe`, ['--version'], { stdio: 'inherit' }],
@@ -191,11 +195,25 @@ describe('terraform-docs', async () => {
         expect(mockExecFileSync.mock.calls).toEqual(expectedCalls);
       });
     }
+
+    it('should leave the temp directory before removing it, because Windows does not remove the current directory', () => {
+      const cwd = process.cwd();
+      const cwdAtRemoval: string[] = [];
+      mockFsRmSync.mockImplementation(() => {
+        cwdAtRemoval.push(process.cwd());
+      });
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      Object.defineProperty(process, 'arch', { value: 'x64' });
+
+      installTerraformDocs(terraformDocsVersion);
+
+      expect(cwdAtRemoval).toEqual([cwd]);
+    });
   });
 
   describe('which.sync', () => {
     beforeEach(() => {
-      mockFsMkdtempSync.mockReturnValue('/tmp');
+      mockFsMkdtempSync.mockReturnValue(tmpdir());
       mockFsRmSync.mockReturnValue(undefined);
     });
 
@@ -221,7 +239,7 @@ describe('terraform-docs', async () => {
     beforeEach(() => {
       mockExecFileSync.mockReturnValue('mocked output');
       mockWhichSync.mockReturnValue('/usr/bin/mock');
-      mockFsMkdtempSync.mockReturnValue('/tmp');
+      mockFsMkdtempSync.mockReturnValue(tmpdir());
       mockFsRmSync.mockReturnValue(undefined);
     });
 
@@ -249,8 +267,9 @@ describe('terraform-docs', async () => {
   });
 
   // These tests download the real terraform-docs binary from the CDN. Network latency makes the default
-  // 5s timeout flaky, and transient CDN errors warrant retries before failing the run.
-  describe('real system installation', { timeout: 10_000, retry: 2 }, () => {
+  // 5s timeout flaky, as does PowerShell, which takes seconds to start. Transient CDN errors warrant retries
+  // before failing the run.
+  describe('real system installation', { timeout: 60_000, retry: 2 }, () => {
     const cleanupFiles = [
       'terraform-docs',
       'terraform-docs.tar.gz',
@@ -267,8 +286,11 @@ describe('terraform-docs', async () => {
       const realFs = (await vi.importActual('node:fs')) as typeof import('node:fs');
       const realWhich = (await vi.importActual('which')) as typeof import('which');
 
-      // Replace mock implementations with real ones
-      mockExecFileSync.mockImplementation(realChildProcess.execFileSync);
+      // Replace mock implementations with real ones. Capture what the programs print, so that the error of the download
+      // that has to fail does not look like a problem in the test log
+      mockExecFileSync.mockImplementation((file, args, options) =>
+        realChildProcess.execFileSync(file, args, { ...options, stdio: 'pipe' }),
+      );
       fsExistsSyncMock.mockImplementation(realFs.existsSync);
       mockFsUnlinkSync.mockImplementation(realFs.unlinkSync);
       mockFsMkdtempSync.mockImplementation(realFs.mkdtempSync);
@@ -317,16 +339,14 @@ describe('terraform-docs', async () => {
     });
 
     it('should fail when terraform docs version is valid but non-existent', () => {
-      const invalidVersion = 'v99.99.99';
-      Object.defineProperty(process, 'platform', { value: 'linux' });
-      Object.defineProperty(process, 'arch', { value: 'x64' });
-
       // This hits the real terraform-docs.io CDN. A non-existent version normally returns HTTP 404,
       // but the CDN can transiently return other failure codes (e.g. 500). Assert the meaningful
-      // behavior — the correct download URL is built and curl fails with an HTTP error (exit code 22) —
-      // without pinning the exact status code, which would make this test flaky.
-      expect(() => installTerraformDocs(invalidVersion)).toThrow(
-        /Command failed: .*curl .*\/dl\/v99\.99\.99\/terraform-docs-v99\.99\.99-linux-amd64\.tar\.gz[\s\S]*curl: \(22\) The requested URL returned error: \d{3}/,
+      // behavior — the correct download URL is built and its download fails, which curl reports as an HTTP
+      // error (exit code 22) — without pinning the exact status code, which would make this test flaky.
+      expect(() => installTerraformDocs('v99.99.99')).toThrow(
+        realPlatform === 'win32'
+          ? /Command failed: .*Invoke-WebRequest .*\/dl\/v99\.99\.99\/terraform-docs-v99\.99\.99-windows-\w+\.zip/
+          : /Command failed: .*curl .*\/dl\/v99\.99\.99\/terraform-docs-v99\.99\.99-\w+-\w+\.tar\.gz[\s\S]*curl: \(22\) The requested URL returned error: \d{3}/,
       );
     });
   });
@@ -409,7 +429,7 @@ describe('terraform-docs', async () => {
         '  hide-empty: true',
       ].join('\n');
 
-      fsExistsSyncMock.mockImplementation((path) => path === join('/workspace/modules/vpc', '.terraform-docs.yml'));
+      fsExistsSyncMock.mockImplementation((path) => path === resolve('/workspace/modules/vpc', '.terraform-docs.yml'));
       mockReadFile.mockResolvedValue(userYaml);
 
       await generateTerraformDocs(mockModule);
@@ -424,7 +444,7 @@ describe('terraform-docs', async () => {
 
     it('should override user formatter setting', async () => {
       const userYaml = 'formatter: asciidoc table\n';
-      fsExistsSyncMock.mockImplementation((path) => path === join('/workspace/modules/vpc', '.terraform-docs.yml'));
+      fsExistsSyncMock.mockImplementation((path) => path === resolve('/workspace/modules/vpc', '.terraform-docs.yml'));
       mockReadFile.mockResolvedValue(userYaml);
 
       await generateTerraformDocs(mockModule);
@@ -437,7 +457,7 @@ describe('terraform-docs', async () => {
 
     it('should override user output.file setting', async () => {
       const userYaml = 'formatter: markdown table\noutput:\n  file: README.md\n  mode: replace\n';
-      fsExistsSyncMock.mockImplementation((path) => path === join('/workspace/modules/vpc', '.terraform-docs.yml'));
+      fsExistsSyncMock.mockImplementation((path) => path === resolve('/workspace/modules/vpc', '.terraform-docs.yml'));
       mockReadFile.mockResolvedValue(userYaml);
 
       await generateTerraformDocs(mockModule);
@@ -450,7 +470,7 @@ describe('terraform-docs', async () => {
 
     it('should disable user recursive setting', async () => {
       const userYaml = 'formatter: markdown table\nrecursive:\n  enabled: true\n  path: modules\n';
-      fsExistsSyncMock.mockImplementation((path) => path === join('/workspace/modules/vpc', '.terraform-docs.yml'));
+      fsExistsSyncMock.mockImplementation((path) => path === resolve('/workspace/modules/vpc', '.terraform-docs.yml'));
       mockReadFile.mockResolvedValue(userYaml);
 
       await generateTerraformDocs(mockModule);
@@ -468,7 +488,7 @@ describe('terraform-docs', async () => {
         '  {{ .Inputs }}',
         '  {{ .Outputs }}',
       ].join('\n');
-      fsExistsSyncMock.mockImplementation((path) => path === join('/workspace/modules/vpc', '.terraform-docs.yml'));
+      fsExistsSyncMock.mockImplementation((path) => path === resolve('/workspace/modules/vpc', '.terraform-docs.yml'));
       mockReadFile.mockResolvedValue(userYaml);
 
       await generateTerraformDocs(mockModule);
@@ -481,7 +501,7 @@ describe('terraform-docs', async () => {
 
     it('should preserve user header-from and footer-from', async () => {
       const userYaml = 'formatter: markdown table\nheader-from: README.md\nfooter-from: FOOTER.md\n';
-      fsExistsSyncMock.mockImplementation((path) => path === join('/workspace/modules/vpc', '.terraform-docs.yml'));
+      fsExistsSyncMock.mockImplementation((path) => path === resolve('/workspace/modules/vpc', '.terraform-docs.yml'));
       mockReadFile.mockResolvedValue(userYaml);
 
       await generateTerraformDocs(mockModule);
@@ -493,7 +513,7 @@ describe('terraform-docs', async () => {
 
     it('should preserve user output-values', async () => {
       const userYaml = 'formatter: markdown table\noutput-values:\n  enabled: true\n  from: output.json\n';
-      fsExistsSyncMock.mockImplementation((path) => path === join('/workspace/modules/vpc', '.terraform-docs.yml'));
+      fsExistsSyncMock.mockImplementation((path) => path === resolve('/workspace/modules/vpc', '.terraform-docs.yml'));
       mockReadFile.mockResolvedValue(userYaml);
 
       await generateTerraformDocs(mockModule);
@@ -504,7 +524,7 @@ describe('terraform-docs', async () => {
     });
 
     it('should warn and use defaults on YAML parse failure', async () => {
-      fsExistsSyncMock.mockImplementation((path) => path === join('/workspace/modules/vpc', '.terraform-docs.yml'));
+      fsExistsSyncMock.mockImplementation((path) => path === resolve('/workspace/modules/vpc', '.terraform-docs.yml'));
       mockReadFile.mockResolvedValue('invalid: yaml: [[[');
 
       await generateTerraformDocs(mockModule);
@@ -514,7 +534,7 @@ describe('terraform-docs', async () => {
     });
 
     it('should warn with non-Error throw on YAML parse failure', async () => {
-      fsExistsSyncMock.mockImplementation((path) => path === join('/workspace/modules/vpc', '.terraform-docs.yml'));
+      fsExistsSyncMock.mockImplementation((path) => path === resolve('/workspace/modules/vpc', '.terraform-docs.yml'));
       mockReadFile.mockRejectedValue('string error');
 
       await generateTerraformDocs(mockModule);

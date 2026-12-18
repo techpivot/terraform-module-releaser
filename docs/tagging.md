@@ -41,6 +41,10 @@ kms/v0.1.0
 kms/examples/complete/v1.0.0
 ```
 
+`<module-path>` is the module's directory relative to the repository root, or relative to `modules-directory` when that
+input is set: with `modules-directory: modules`, the module in `modules/aws/vpc` is released as `aws/vpc/v1.0.0`. Only
+the name is affected. `TerraformModule.directory` stays the full path.
+
 The separator is configurable via the `tag-directory-separator` input (`/`, `-`, `_`, or `.`). Version prefix is toggled
 by `use-version-prefix`. Both affect `TerraformModule.getReleaseTag()` and `TerraformModule.getReleaseTagVersion()`.
 
@@ -49,6 +53,24 @@ by `use-version-prefix`. Both affect `TerraformModule.getReleaseTag()` and `Terr
 `TerraformModule.isModuleAssociatedWithTag()` normalizes **all** valid separator characters (`-`, `_`, `/`, `.`) to a
 single canonical form before comparing a tag to a module path. This means tags created with one separator scheme are
 still correctly attributed to their module even if the action's separator setting later changes.
+
+With `modules-directory` set, a tag also matches when its name starts with that directory, because that is the name the
+module had before the input was set: `modules/aws/vpc/v1.2.0` and `aws/vpc/v1.2.1` both belong to `aws/vpc`. In doubt, a
+tag matches, because a tag without a module is deleted (see [Orphan Cleanup](#tag-lifecycle-orphan-cleanup)).
+
+There is one exception. A tag that has exactly the name of a module is not taken for the full path of another one: with
+`modules-directory: aws` and the modules in `aws/vpc` and `aws/aws-vpc`, the tag `aws-vpc/v1.1.0` belongs to `aws-vpc`
+alone. Otherwise a re-run would find that release, take it for the one of `vpc`, and skip `vpc` as already released.
+`parseTerraformModules()` passes the names of all modules for this. Where the name and the full path are the same text,
+as with the separator `-` in this example, nothing tells them apart, and both modules own the tag.
+
+A tag's name cannot tell everything:
+
+- A directory outside `modules-directory` that was released before can have the same path as a module below it, such as
+  `vpc` next to `modules/vpc`, and another tool can use the same name. Those tags then count as the module's. The module
+  continues above the highest of them, so that no tag name is used twice, but its latest tag can be one of theirs.
+- Only the current value of the input is known. After it is removed or changed, tags under the previous names match no
+  module, so the cleanup deletes them.
 
 The regular expression used is `MODULE_TAG_REGEX`:
 
@@ -162,8 +184,12 @@ When modules are **deleted** from the monorepo, their orphaned tags and releases
 4. Calls `deleteReleases()` (`src/releases.ts`) which issues `DELETE /repos/{owner}/{repo}/releases/{id}` per release.
 
 The selection rule is "not associated with a current module", not "created by this action". It therefore also covers
-tags and releases that something else created, and those of a module that `module-path-ignore` now hides. The README
-warns about both in Getting Started and under the filtering options.
+tags and releases that something else created, and those of a module that `module-path-ignore` now hides or that is
+outside `modules-directory`. The README warns about these in Getting Started, under the directory structure, and under
+the filtering options.
+
+When `modules-directory` is set and there is no module below it, `parseTerraformModules()` throws, so nothing is
+released or deleted. A mistyped directory would otherwise look like a repository whose modules were all removed.
 
 ## Tag Fetching (`getAllTags`)
 
@@ -227,6 +253,7 @@ immediately, without re-fetching from the API.
 | `__tests__/tags.test.ts`             | `getAllTags`, `deleteTags`, pagination, 403 error paths                                          |
 | `__tests__/terraform-module.test.ts` | `getReleaseTag`, `getReleaseTagVersion`, `isModuleAssociatedWithTag`, tag normalization          |
 | `__tests__/utils/markers.test.ts`    | `buildPrMarker` / `matchesPrMarker` (version-agnostic marker match)                              |
+| `__tests__/integration/`             | Several runs in a row: self-healing releases, and setting `modules-directory`                    |
 
 ## Design Decisions and Trade-offs
 
@@ -239,3 +266,4 @@ immediately, without re-fetching from the API.
 | HTTPS extraheader auth             | Same mechanism as `actions/checkout`; avoids SSH key management                      |
 | Tag-only push (no branch push)     | Keeps repository branches clean; standard Git tag resolution works for all consumers |
 | Tag name normalization on match    | Handles repositories that changed separator schemes over time                        |
+| Full-path tags keep matching       | Modules below `modules-directory` keep their releases when the input is set          |

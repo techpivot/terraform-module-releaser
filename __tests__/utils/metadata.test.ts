@@ -20,6 +20,7 @@ describe('utils/metadata', () => {
         'wiki-sidebar-changelog-max',
         'wiki-usage-template',
         'disable-branding',
+        'modules-directory',
         'module-path-ignore',
         'module-change-exclude-patterns',
         'module-asset-exclude-patterns',
@@ -55,6 +56,14 @@ describe('utils/metadata', () => {
           type: 'string',
         });
       }
+    });
+
+    it('should have correct metadata structure for optional string inputs', () => {
+      expect(ACTION_INPUTS['modules-directory']).toEqual({
+        configKey: 'modulesDirectory',
+        required: false,
+        type: 'string',
+      });
     });
 
     it('should have correct metadata structure for required boolean inputs', () => {
@@ -137,6 +146,7 @@ describe('utils/metadata', () => {
         'wiki-sidebar-changelog-max': 'wikiSidebarChangelogMax',
         'wiki-usage-template': 'wikiUsageTemplate',
         'disable-branding': 'disableBranding',
+        'modules-directory': 'modulesDirectory',
         'module-path-ignore': 'modulePathIgnore',
         'module-change-exclude-patterns': 'moduleChangeExcludePatterns',
         'module-asset-exclude-patterns': 'moduleAssetExcludePatterns',

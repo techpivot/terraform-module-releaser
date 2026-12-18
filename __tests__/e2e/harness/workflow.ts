@@ -23,6 +23,8 @@ export interface WorkflowOptions {
   inputs?: ActionInputs;
   /** Access of the workflow's token: `read` is all that some pull request runs get, whatever a workflow asks for. */
   permissions?: 'read' | 'write';
+  /** Runner of the job. Only windows.e2e.ts uses Windows, which is slower: see docs/testing.md ("Structuring scenarios"). */
+  runsOn?: 'ubuntu-latest' | 'windows-latest';
 }
 
 /**
@@ -43,12 +45,12 @@ export function renderRunName(action: PullRequestAction, pullNumber: number, hea
  * prints the action's outputs for parseOutputs().
  *
  * @param actionRef - What `uses:` names to run the action under test
- * @param options - Inputs of the action step, and access of the token
+ * @param options - Inputs of the action step, access of the token, and the runner
  * @returns The workflow, as YAML
  */
 export function renderWorkflow(
   actionRef: string,
-  { inputs = {}, permissions = 'write' }: WorkflowOptions = {},
+  { inputs = {}, permissions = 'write', runsOn = 'ubuntu-latest' }: WorkflowOptions = {},
 ): string {
   // JSON strings are valid YAML scalars, so every value arrives as the string the action reads
   const withLines = Object.entries(inputs).map(
@@ -70,7 +72,7 @@ export function renderWorkflow(
     `  pull-requests: ${permissions}`,
     'jobs:',
     '  release:',
-    '    runs-on: ubuntu-latest',
+    `    runs-on: ${runsOn}`,
     '    timeout-minutes: 10',
     '    steps:',
     '      - name: Checkout code',
@@ -81,6 +83,8 @@ export function renderWorkflow(
     ...(withLines.length > 0 ? ['        with:', ...withLines] : []),
     '      - name: Print outputs',
     '        if: always()',
+    // Windows runners use PowerShell by default
+    '        shell: bash',
     '        env:',
     `          OUTPUTS: \${{ toJSON(steps.${ACTION_STEP_ID}.outputs) }}`,
     // toJSON() spreads the object over several lines; line breaks inside an output are escaped, so these can go
