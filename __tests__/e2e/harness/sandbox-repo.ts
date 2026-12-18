@@ -147,7 +147,7 @@ export class SandboxRepo extends Repository {
     super(octokit, owner, name);
   }
 
-  /** Where a GitHub-hosted runner checks the repository out; the action's outputs hold full paths. */
+  /** Where a Linux runner of GitHub checks the repository out; the action's outputs hold full paths. */
   get workspace(): string {
     return `/home/runner/work/${this.name}/${this.name}`;
   }
@@ -162,7 +162,7 @@ export class SandboxRepo extends Repository {
    * @throws {Error} When the repository cannot be created or set up
    */
   static async create(
-    { slug, files, inputs, permissions, tags = [], wiki = false }: SandboxRepoOptions,
+    { slug, files, inputs, permissions, runsOn, tags = [], wiki = false }: SandboxRepoOptions,
     onAcquired: (repo: SandboxRepo) => void,
   ): Promise<SandboxRepo> {
     const { org, token, actionRef } = inject('e2e');
@@ -181,7 +181,7 @@ export class SandboxRepo extends Repository {
       }
 
       const sha = await repo.replaceFiles('chore: set up end-to-end test', {
-        [WORKFLOW_PATH]: renderWorkflow(actionRef, { inputs, permissions }),
+        [WORKFLOW_PATH]: renderWorkflow(actionRef, { inputs, permissions, runsOn }),
         ...files,
       });
       for (const tag of tags) {
