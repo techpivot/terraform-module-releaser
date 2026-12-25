@@ -53,9 +53,9 @@
     "@octokit/plugin-paginate-rest": "^16.0.0",
     "@octokit/plugin-rest-endpoint-methods": "^18.0.0",
     "@octokit/request-error": "^7.1.2",
-    "conventional-commits-parser": "^7.1.5",
-    "js-yaml": "^5.6.0",
-    "minimatch": "^11.0.13",
+    "conventional-commits-parser": "^7.1.6",
+    "js-yaml": "^5.6.1",
+    "minimatch": "^11.0.19",
     "p-limit": "^7.3.3",
     "which": "^7.0.0"
   },
