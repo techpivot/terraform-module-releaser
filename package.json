@@ -60,7 +60,7 @@
     "which": "^7.0.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@octokit/types": "^18.0.0",
     "@types/conventional-commits-parser": "^5.0.2",
     "@types/node": "^24.19.5",
@@ -68,7 +68,7 @@
     "@vercel/ncc": "^0.45.1",
     "@vitest/coverage-v8": "^5.1.2",
     "make-coverage-badge": "^1.2.0",
-    "openai": "^7.80.0",
+    "openai": "^7.82.1",
     "ts-deepmerge": "^8.0.0",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
