@@ -44,6 +44,9 @@ Everything stays in GitHub. Module contents are stored in Git tags and GitHub re
 such as Amazon S3, so there is nothing extra to host and no additional authentication to set up. The action works on
 both GitHub.com and GitHub Enterprise Server (GHES).
 
+Built and maintained by [TechPivot](https://www.techpivot.com/). For the problem it solves and how it works, read the
+[case study](https://www.techpivot.com/work/terraform-module-releaser).
+
 <p align="center">
   <a href="https://github.com/sponsors/TechPivot">
     <img alt="GitHub Sponsors" src="https://img.shields.io/github/sponsors/TechPivot?style=flat&logo=github&label=Looking%20For%20Sponsors%F0%9F%A4%8D&labelColor=bf3989" style="height:42px" />
